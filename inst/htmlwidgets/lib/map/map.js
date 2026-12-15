@@ -53,7 +53,6 @@ HTMLWidgets.widget({
 
         el.maxZoom = x.options.maxZoom; // Set the max zoom level
         el.minZoom = x.options.minZoom; // Set the min zoom level
-        el.draw = null;
         el.animations = {}; // Store any ongoing animations
 
         el.openClusterId = null; // ID of the currently open cluster

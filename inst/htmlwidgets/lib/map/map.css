@@ -159,39 +159,6 @@
   padding: 3px 10px;
   min-width: 200px;
 }
-/** Draw controls */
-
-.draw-control-panel .mapbox-gl-draw_ctrl-draw-btn,
-.mapboxgl-ctrl .mapbox-gl-draw_ctrl-draw-btn {
-  background-color: #fff;
-  border-radius: 5px;
-  border: none;
-  color: black;
-  min-width: fit-content;
-  width: fit-content;
-  min-width: 25px;
-}
-
-.draw-control-panel.mapboxgl-ctrl-group {
-  display: flex;
-  flex-wrap: wrap;
-}
-.draw-control-panel .mapbox-gl-draw_ctrl-draw-btn {
-  border: 1px solid black;
-}
-
-.draw-control-panel .mapbox-gl-draw_ctrl-draw-btn:hover {
-  background-color: rgba(0, 0, 0, 0.05);
-}
-.draw-control-panel .mapbox-gl-draw_ctrl-draw-btn.active,
-.mapboxgl-ctrl .mapbox-gl-draw_ctrl-draw-btn.active,
-.draw-control .mapbox-gl-draw_ctrl-draw-btn.active,
-.draw-control .mapbox-gl-draw_ctrl-draw-btn:active,
-.draw-control-panel .mapbox-gl-draw_ctrl-draw-btn.active {
-  background-color: rgba(0, 0, 0, 0.1);
-  color: rgba(0, 0, 0, 0.9);
-}
-
 .toro-loading-overlay {
   position: absolute;
   top: 0;
