@@ -68,3 +68,17 @@ test_that("add_image_template sends the template to a proxy", {
   expect_identical(sent[[1]], "addImageTemplate")
   expect_identical(sent[[2]]$prefix, "pin")
 })
+
+test_that("every map has the default pin template", {
+  template <- map()$x$imageTemplates[["toro-pin"]]
+  expect_identical(template$width, 25)
+  expect_identical(template$height, 33)
+  expect_identical(template$fillRule, "evenodd")
+  expect_match(template$svgPath, "^M12\\.1642 0\\.5C.*7\\.25563Z$")
+  expect_identical(get_image_template_id(fill = "#3182BD"), "toro-pin:#3182BD/#162F3F")
+})
+
+test_that("add_image_template can replace the default pin", {
+  m <- add_image_template(map(), "toro-pin", svg_path = "M0 0Z", width = 1, height = 1)
+  expect_identical(m$x$imageTemplates[["toro-pin"]]$svgPath, "M0 0Z")
+})

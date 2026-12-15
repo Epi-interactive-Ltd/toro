@@ -123,7 +123,8 @@ map <- function(
       center = center,
       zoom = zoom,
       options = map_options,
-      imageSources = map_options$imageSources
+      imageSources = map_options$imageSources,
+      imageTemplates = list("toro-pin" = .default_pin_template())
     ),
     width = width,
     height = height,

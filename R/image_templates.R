@@ -75,12 +75,40 @@ add_image_template <- function(
   map
 }
 
+#' The default pin image template
+#'
+#' Every map has a pin template with the prefix `"toro-pin"`, so pins of any colour can be used
+#' without adding a template first. The shape is 25 x 33 pixels, drawn at 2x (show it with an
+#' `icon_size` of 0.5) with a dark outline and a hole in the middle. Add a template with the same
+#' prefix using [add_image_template()] to replace it.
+#'
+#' @return A template list, as stored by [add_image_template()].
+#' @keywords internal
+#' @noRd
+.default_pin_template <- function() {
+  list(
+    svgPath = paste0(
+      "M12.1642 0.5C5.72226 0.5 0.5 5.72224 0.5 12.1642C0.5 14.3186 0.92168 16.5436 2.13177 ",
+      "18.1474L12.1642 31.4434L22.1966 18.1474C23.2958 16.6907 23.8284 14.1156 23.8284 ",
+      "12.1642C23.8284 5.72224 18.6062 0.5 12.1642 0.5ZM12.1642 7.25563C14.8747 7.25563 ",
+      "17.0728 9.45367 17.0728 12.1642C17.0728 14.8747 14.8747 17.0728 12.1642 17.0728C9.45367 ",
+      "17.0728 7.25566 14.8747 7.25566 12.1642C7.25566 9.45367 9.45367 7.25563 12.1642 7.25563Z"
+    ),
+    width = 25,
+    height = 33,
+    scale = 2,
+    stroke = "#162F3F",
+    strokeWidth = 1,
+    fillRule = "evenodd"
+  )
+}
 #' Get the image ID of a colour of an image template
 #'
 #' Use the result for any layout value or expression that takes an image ID (e.g. `icon_image`).
-#' The template needs to be added with [add_image_template()].
+#' The default "toro-pin" template is on every map. Other templates need to be added with
+#' [add_image_template()].
 #'
-#' @param prefix The prefix of the image template.
+#' @param prefix The prefix of the image template. Default is `"toro-pin"`, the default pin.
 #' @param fill The fill colour(s), as a hex code (`"#3182BD"`) or a colour name. `NA` gives `NA`.
 #' @param stroke The outline colour(s). Default is `"#162F3F"`, the default of
 #'   [add_image_template()].
@@ -91,11 +119,14 @@ add_image_template <- function(
 #' @seealso [add_image_template()]
 #'
 #' @examples
+#' # The default pin
+#' get_image_template_id(fill = "#3182BD")
+#'
 #' get_image_template_id("pin", fill = "#3182BD")
 #'
 #' # Vectorised, and NA stays NA
 #' get_image_template_id("pin", fill = c("#FFDF7F", NA), stroke = "#000000")
-get_image_template_id <- function(prefix, fill, stroke = "#162F3F") {
+get_image_template_id <- function(prefix = "toro-pin", fill, stroke = "#162F3F") {
   fill <- .image_template_colour(fill)
   stroke <- .image_template_colour(stroke)
   id <- paste0(prefix, ":", fill, "/", stroke)

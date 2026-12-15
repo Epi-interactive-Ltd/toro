@@ -4,10 +4,10 @@
 \alias{get_image_template_id}
 \title{Get the image ID of a colour of an image template}
 \usage{
-get_image_template_id(prefix, fill, stroke = "#162F3F")
+get_image_template_id(prefix = "toro-pin", fill, stroke = "#162F3F")
 }
 \arguments{
-\item{prefix}{The prefix of the image template.}
+\item{prefix}{The prefix of the image template. Default is \code{"toro-pin"}, the default pin.}
 
 \item{fill}{The fill colour(s), as a hex code (\code{"#3182BD"}) or a colour name. \code{NA} gives \code{NA}.}
 
@@ -20,9 +20,13 @@ longest of \code{fill} and \code{stroke}. \code{NA} where a colour is \code{NA}.
 }
 \description{
 Use the result for any layout value or expression that takes an image ID (e.g. \code{icon_image}).
-The template needs to be added with \code{\link[=add_image_template]{add_image_template()}}.
+The default "toro-pin" template is on every map. Other templates need to be added with
+\code{\link[=add_image_template]{add_image_template()}}.
 }
 \examples{
+# The default pin
+get_image_template_id(fill = "#3182BD")
+
 get_image_template_id("pin", fill = "#3182BD")
 
 # Vectorised, and NA stays NA
