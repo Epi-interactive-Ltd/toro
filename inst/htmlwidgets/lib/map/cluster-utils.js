@@ -316,82 +316,126 @@ function getSpiderfyLines(center, features) {
 }
 
 /**
+ * Read a cluster option, preferring the layer's options over the map's global cluster options.
+ *
+ * @param {object} el HTML widget element containing the map instance.
+ * @param {object} clusterOptions Layer level cluster options.
+ * @param {string} name Name of the option.
+ * @returns {*} The layer option if set, otherwise the global option.
+ */
+function getClusterOption(el, clusterOptions, name) {
+  return clusterOptions?.[name] ?? el.clusterOptions?.[name];
+}
+
+/**
+ * Open the spiderfy for a cluster.
+ *
+ * @param {object} el HTML widget element containing the map instance.
+ * @param {string} layerId Layer ID that the cluster belongs to.
+ * @param {string} sourceId Source ID of the cluster.
+ * @param {number} clusterId ID of the cluster to spiderfy.
+ * @param {number[]} clusterCoords Cluster centre as [lng, lat].
+ * @param {object} clusterOptions Layer level cluster options.
+ * @returns {Promise<void>}
+ *
+ * @see {@link getSpiderfiedFeatures}
+ * @see {@link getSpiderfyLines}
+ * @see {@link copyLayerStyle}
+ */
+async function spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, clusterOptions) {
+  const spiderfyOptions = clusterOptions?.spiderfyOptions || {};
+  const maxSpiderfyPins =
+    spiderfyOptions.maxSpiderfyPins || el.clusterOptions.spiderfyOptions?.maxSpiderfyPins;
+
+  el.openClusterId = clusterId; // Store the currently open cluster ID
+
+  // Get all features that are in the cluster
+  const clusterFeatures = await el.mapInstance
+    .getSource(sourceId)
+    .getClusterLeaves(clusterId, maxSpiderfyPins);
+  // Copy the features and change coords for spiderfying
+  const spiderfiedFeatures = getSpiderfiedFeatures(el.mapInstance, clusterFeatures, clusterCoords, {
+    orderKey: clusterOptions.orderKey || el.clusterOptions.orderKey,
+    orderDirection: clusterOptions.orderDirection || el.clusterOptions.orderDirection,
+  });
+  // Get the lines between the spiderfied points
+  const spiderfyLines = getSpiderfyLines(clusterCoords, spiderfiedFeatures);
+  el.mapInstance.getSource('spiderfy-lines-source').setData(spiderfyLines);
+  el.mapInstance.getSource('spiderfy-pins-source').setData({
+    type: 'FeatureCollection',
+    features: spiderfiedFeatures,
+  });
+  copyLayerStyle(el.mapInstance, layerId, 'spiderfy-pins'); // Make sure the style matches the original layer
+}
+
+/**
  * Perform actions when a cluster is clicked on the map.
- * If the cluster is clicked at max zoom, it will spiderfy the points.
- * Otherwise, it will zoom in on the cluster.
+ *
+ * With `maxClickZoom` set, the map zooms to the zoom level where the cluster splits up, unless
+ * that is beyond `maxClickZoom` (this includes pins at the same point), in which case the cluster
+ * is spiderfied. Without it, the cluster is spiderfied at max zoom (or when `zoomOnClick` is
+ * `false`) and otherwise the map zooms to fit the cluster's pins.
+ * Clicking a cluster that is already spiderfied closes it.
  *
  * @param {object} e Map click event.
  * @param {object} el HTML widget element containing the map instance.
  * @param {string} layerId  Layer ID that the clusters belong to.
  * @param {string} sourceId Source ID of the cluster.
  * @param {object} clusterOptions Cluster options to configure cluster behavior. This includes the
- *   `spiderfyOptions` object for customising spiderfying.
+ *   `spiderfyOptions` object for customising spiderfying and `maxClickZoom`.
  * @returns {void}
  *
  * @see {@link closeSpiderfy}
- * @see {@link getSpiderfiedFeatures}
- * @see {@link getSpiderfyLines}
- * @see {@link copyLayerStyle}
+ * @see {@link spiderfyCluster}
  */
 async function onClusterClick(e, el, layerId, sourceId, clusterOptions) {
-  const spiderfyOptions = clusterOptions?.spiderfyOptions || {};
-  closeSpiderfy(el); // Close any open cluster before opening a new one
+  const map = el.mapInstance;
+  clusterOptions = clusterOptions || {};
+  const spiderfyOptions = clusterOptions.spiderfyOptions || {};
 
   // Get the cluster that was clicked
-  const features = el.mapInstance.queryRenderedFeatures(e.point, {
+  const features = map.queryRenderedFeatures(e.point, {
     layers: [`${layerId}-clusters`],
   });
+  if (features.length === 0) return;
   const clusterId = features[0].properties.cluster_id;
+  const clusterCoords = features[0].geometry.coordinates;
 
-  const maxSpiderfyPins =
-    spiderfyOptions?.maxSpiderfyPins || el.clusterOptions.spiderfyOptions?.maxSpiderfyPins;
-  const zoomOnClick = clusterOptions?.zoomOnClick
-    ? clusterOptions?.zoomOnClick
-    : el.clusterOptions.zoomOnClick;
-  // Cluster clicked on max zoom - toggle spiderfy
-  if (el.mapInstance.getZoom() >= el.maxZoom || zoomOnClick === false) {
-    if (el.openClusterId === clusterId) {
-      el.openClusterId = null; // Click was to close spiderfy
+  // Check this before closing, as closing clears the open cluster ID
+  const wasOpen = el.openClusterId === clusterId;
+  closeSpiderfy(el); // Close any open cluster before opening a new one
+  if (wasOpen) return; // Click was to close spiderfy
+
+  const source = map.getSource(sourceId);
+  const maxClickZoom = getClusterOption(el, clusterOptions, 'maxClickZoom');
+
+  if (maxClickZoom != null) {
+    const expansionZoom = await source.getClusterExpansionZoom(clusterId);
+    if (expansionZoom <= maxClickZoom && map.getZoom() < expansionZoom) {
+      map.easeTo({ center: clusterCoords, zoom: expansionZoom, duration: 500 });
       return;
     }
+    await spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, clusterOptions);
+    return;
+  }
 
-    el.openClusterId = clusterId; // Store the currently open cluster ID
-    const clusterCoords = features[0].geometry.coordinates;
-
-    // Get all features that are in the cluster
-    var clusterFeatures = await el.mapInstance
-      .getSource(sourceId)
-      .getClusterLeaves(clusterId, maxSpiderfyPins);
-    // Copy the features and change coords for spiderfying
-    const spiderfiedFeatures = getSpiderfiedFeatures(
-      el.mapInstance,
-      clusterFeatures,
-      clusterCoords,
-      {
-        orderKey: clusterOptions.orderKey || el.clusterOptions.orderKey,
-        orderDirection: clusterOptions.orderDirection || el.clusterOptions.orderDirection,
-      },
-    );
-    // Get the lines between the spiderfied points
-    const spiderfyLines = getSpiderfyLines(clusterCoords, spiderfiedFeatures);
-    el.mapInstance.getSource('spiderfy-lines-source').setData(spiderfyLines);
-    el.mapInstance.getSource('spiderfy-pins-source').setData({
-      type: 'FeatureCollection',
-      features: spiderfiedFeatures,
-    });
-    copyLayerStyle(el.mapInstance, layerId, 'spiderfy-pins'); // Make sure the style matches the original layer
+  const zoomOnClick = clusterOptions.zoomOnClick
+    ? clusterOptions.zoomOnClick
+    : el.clusterOptions.zoomOnClick;
+  // Cluster clicked on max zoom - spiderfy
+  if (map.getZoom() >= el.maxZoom || zoomOnClick === false) {
+    await spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, clusterOptions);
     return;
   }
   // Zoom in on the cluster
-  var clusterFeatures = await el.mapInstance
-    .getSource(sourceId)
-    .getClusterLeaves(clusterId, maxSpiderfyPins);
+  const maxSpiderfyPins =
+    spiderfyOptions.maxSpiderfyPins || el.clusterOptions.spiderfyOptions?.maxSpiderfyPins;
+  const clusterFeatures = await source.getClusterLeaves(clusterId, maxSpiderfyPins);
   const bounds = getPointFeaturesBounds(clusterFeatures);
   if (bounds) {
-    el.mapInstance.fitBounds(bounds, { padding: 100, duration: 500 });
+    map.fitBounds(bounds, { padding: 100, duration: 500 });
   }
 }
-
 const DEFAULT_CLUSTER_OPTS = {
   cluster: true,
   clusterRadius: 50,

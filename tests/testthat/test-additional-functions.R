@@ -97,3 +97,9 @@ test_that("set_bounds validates bounds format", {
 
   expect_s3_class(result, "mapProxy")
 })
+
+test_that("map passes cluster click options through to the widget", {
+  m <- map(clusterOptions = list(maxClickZoom = 12))
+  expect_identical(m$x$options$clusterOptions$maxClickZoom, 12)
+  expect_null(map()$x$options$clusterOptions$maxClickZoom)
+})

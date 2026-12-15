@@ -404,3 +404,25 @@ To turn off the zooming on cluster click functionality, set the `clusterOptions.
 Setting `clusterOptions.zoomOnClick` to be `FALSE` in the `map()` function will determine the
 default across all layers on the map. Setting `clusterOptions.zoomOnClick` on individual layers
 will override this for that specific layer.
+
+### Cluster max click zoom
+
+By default a click on a cluster zooms to fit its pins, and only spiderfies at the map's max zoom.
+Pins at the same point (or a few metres apart) never separate, so this takes several clicks.
+
+Set `clusterOptions.maxClickZoom` to zoom only as far as the zoom level where the cluster splits
+into smaller clusters or pins. A cluster that only splits beyond `maxClickZoom`, including pins at
+the same point, spiderfies straight away without moving the map. Clicking a spiderfied cluster
+again closes it.
+
+```{r max-click-zoom, eval=FALSE}
+map(
+  clusterOptions = list(
+    maxClickZoom = 12
+  )
+)
+```
+
+Like the other cluster options, it can be set in `map()` for all layers, or when adding a layer to
+override it for that layer. When `maxClickZoom` is `NULL` (the default) the behaviour described in
+[Cluster zoom on click](#cluster-zoom-on-click) applies.
