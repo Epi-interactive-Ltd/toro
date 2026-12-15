@@ -67,11 +67,20 @@ HTMLWidgets.widget({
           circleOptions: getClusterCircleOptions(x.options.clusterColour, x.options.clusterOptions),
           textOptions: getClusterTextOptions(x.options.clusterOptions),
           spiderfyOptions: {
+            ...x.options.clusterOptions?.spiderfyOptions,
             maxSpiderfyPins: x.options?.clusterOptions?.spiderfyOptions?.maxSpiderfyPins || 100,
             ...getSpiderfyOptions(x.options.clusterOptions?.spiderfyOptions),
           },
         };
         el.clusterColour = x.options.clusterColour;
+
+        // Draw image templates when a layer asks for them. This is set up before any layer is
+        // added so the first draw works.
+        el.imageTemplates = {};
+        addImageTemplateHandler(el);
+        Object.entries(x.imageTemplates || {}).forEach(([prefix, template]) =>
+          addImageTemplate(el, prefix, template)
+        );
 
         // Add any images that need to be added to the map for pins/icons
         addImagesToMap(mapInstance, x.options.imageSources);
@@ -509,6 +518,11 @@ HTMLWidgets.widget({
           // Add event handlers to close popups on various map interactions
           setupPopupCloseHandlers(mapInstance);
 
+          // Make taps on touch screens find pins near the tap
+          if (x.options.touchTapRadius) {
+            addTouchTapPopups(mapInstance, x.options.touchTapRadius);
+          }
+
           mapInstance.addControl(
             new maplibregl.AttributionControl({
               compact: true,
@@ -799,6 +813,16 @@ HTMLWidgets.widget({
         return el.maxZoom;
       },
 
+      /**
+       * Get an image of what the map shows.
+       * Waits for the map to finish loading first.
+       *
+       * @example HTMLWidgets.find('#map').getImage().then((dataUrl) => { ... });
+       * @returns {Promise<string>} A PNG data URL of the map.
+       */
+      getImage: function () {
+        return getMapCanvasImage(mapInstance);
+      },
       getControlPanels: function () {
         return el.controlPanels;
       },
@@ -1097,6 +1121,31 @@ if (HTMLWidgets.shinyMode) {
     });
   });
 
+  Shiny.addCustomMessageHandler('addImageTemplate', function (message) {
+    withMapInstance(message.id, function (el) {
+      addImageTemplate(el, message.prefix, message.template);
+    });
+  });
+
+  Shiny.addCustomMessageHandler('showPopup', function (message) {
+    withMapInstance(message.id, function (el) {
+      showPopup(el.mapInstance, message.lng, message.lat, message.html, message.className);
+    });
+  });
+
+  Shiny.addCustomMessageHandler('closePopups', function (message) {
+    withMapInstance(message.id, function (el) {
+      closeAllPopups(el.mapInstance);
+    });
+  });
+  Shiny.addCustomMessageHandler('requestMapImage', function (message) {
+    withMapInstance(message.id, function (el) {
+      el.widgetInstance.getImage().then(
+        (dataUrl) => updateShiny(`${message.id}_image`, dataUrl),
+        (error) => console.error('Failed to get the map image:', error)
+      );
+    });
+  });
   Shiny.addCustomMessageHandler('addMapSource', function (message) {
     withMapInstance(message.id, function (el) {
       addDataSourceToMap(el.mapInstance, message.sourceId, message.sourceOptions);
@@ -1481,6 +1530,8 @@ window.handleVisibilityToggle = function (layerId, mapId, toggleElement) {
 function setupPopupCloseHandlers(map) {
   // Close popups when the map is moved (dragged or panned)
   map.on('movestart', function () {
+    // A touch tap can start a move as it ends, which would close the popup it just opened
+    if (map._ignoreMoveCloseUntil && Date.now() < map._ignoreMoveCloseUntil) return;
     closeAllPopups(map);
   });
 

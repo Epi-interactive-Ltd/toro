@@ -37,6 +37,7 @@
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/add_feature_server_source.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/add_fill_layer.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/add_image.html</loc></url>
+<url><loc>https://epi-interactive-ltd.github.io/toro/reference/add_image_template.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/add_lat_lng_grid.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/add_layer.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/add_layer_selector_control.html</loc></url>
@@ -57,14 +58,19 @@
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/add_zoom_control.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/check_chrome_available.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/chrome_error_message.html</loc></url>
+<url><loc>https://epi-interactive-ltd.github.io/toro/reference/close_popups.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/delete_drawn_shape.html</loc></url>
+<url><loc>https://epi-interactive-ltd.github.io/toro/reference/dot-image_template_colour.html</loc></url>
+<url><loc>https://epi-interactive-ltd.github.io/toro/reference/dot-read_svg_path.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/export_map_image.html</loc></url>
+<url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_bounds.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_clicked_feature.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_column.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_column_boolean.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_column_group.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_column_steps.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_drawn_shape.html</loc></url>
+<url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_image_template_id.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_layer_filter.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_layout_options.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/get_paint_options.html</loc></url>
@@ -96,6 +102,7 @@
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/remove_visibility_toggle.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/remove_zoom_control.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/renderMap.html</loc></url>
+<url><loc>https://epi-interactive-ltd.github.io/toro/reference/request_map_image.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/save_map_html.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/set_bounds.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/set_layout_property.html</loc></url>
@@ -105,6 +112,7 @@
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/set_tile_layer.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/set_zoom.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/show_layer.html</loc></url>
+<url><loc>https://epi-interactive-ltd.github.io/toro/reference/show_popup.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/toggle_clustering.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/toggle_control.html</loc></url>
 <url><loc>https://epi-interactive-ltd.github.io/toro/reference/toggle_lat_lng_grid.html</loc></url>

@@ -71,7 +71,8 @@ function getSpiderfyOptions(spiderfyOptions) {
       'line-opacity': 0.3,
       ...spiderfyOptions?.paint,
     },
-    layout: { ...spiderfyOptions?.layout },
+    // layout can also be the pin layout ('auto', 'circle' or 'spiral'), which is not a line property
+    layout: typeof spiderfyOptions?.layout === 'object' ? { ...spiderfyOptions.layout } : {},
   };
 }
 
@@ -84,12 +85,24 @@ function getSpiderfyOptions(spiderfyOptions) {
  * @param {string} popupColumn Optional popup column for spiderfy pins.
  * @param {boolean} canCluster Optional flag to enable or disable clustering for the layer.
  * @param {object} clusterOptions Optional cluster options to configure clustering behavior.
+ * @param {object} stackedOptions Optional options for the pin drawn for a group of pins at the same
+ *   point when clustering is off. Without them (and without global `stackedOptions`) the cluster
+ *   circles are used.
  * @returns {void}
  *
  * @see {@link addClusterSpiderfying}
+ * @see {@link addStackedLayer}
  * @see {@link toggleLayerClustering}
  */
-function addClusterLayer(el, layerId, sourceId, popupColumn, canCluster, clusterOptions) {
+function addClusterLayer(
+  el,
+  layerId,
+  sourceId,
+  popupColumn,
+  canCluster,
+  clusterOptions,
+  stackedOptions,
+) {
   el.mapInstance.addLayer(
     {
       id: `${layerId}-clusters`,
@@ -129,9 +142,89 @@ function addClusterLayer(el, layerId, sourceId, popupColumn, canCluster, cluster
   el.ourLayers.push(`${layerId}-cluster-count`);
   el.ourLayers.push(`${layerId}-clusters`);
 
+  stackedOptions =
+    stackedOptions ?? clusterOptions?.stackedOptions ?? el.clusterOptions?.stackedOptions;
+  if (stackedOptions && el.mapInstance.getLayer(layerId)?.type === 'symbol') {
+    addStackedLayer(el, layerId, sourceId, stackedOptions);
+  }
+
   addClusterSpiderfying(el, layerId, sourceId, popupColumn, clusterOptions);
   toggleLayerClustering(el.mapInstance, layerId, canCluster);
-  addLayerCursor(el.mapInstance, [layerId, `${layerId}-clusters`, `${layerId}-cluster-count`]);
+  addLayerCursor(el.mapInstance, [
+    layerId,
+    `${layerId}-clusters`,
+    `${layerId}-cluster-count`,
+    ...(el.mapInstance.getLayer(`${layerId}-stacked`) ? [`${layerId}-stacked`] : []),
+  ]);
+}
+
+const DEFAULT_STACKED_OPTIONS = {
+  size: 0.65,
+  text: '*',
+  layout: {
+    'text-font': ['Open Sans Regular'],
+    'text-size': 20,
+    'text-anchor': 'left',
+    'text-offset': [0.7, -0.6],
+  },
+  paint: {
+    'text-color': '#000000',
+    'text-halo-color': '#FFFFFF',
+    'text-halo-width': 1.5,
+  },
+};
+
+/**
+ * Add a symbol layer that draws a group of pins at the same point as a single pin, for use when
+ * clustering is off. It is on the same source as the pins layer and shows the clusters, so it is
+ * clicked like a cluster (and spreads the pins out).
+ *
+ * @param {object} el HTML widget element containing the map instance.
+ * @param {string} layerId ID of the pins layer.
+ * @param {string} sourceId ID of the source that contains the cluster data.
+ * @param {object} stackedOptions Options for the stacked pin.
+ * @param {string} [stackedOptions.icon] Image ID of the stacked pin. Defaults to the pins layer's
+ *   `icon-image`.
+ * @param {number} [stackedOptions.size=0.65] `icon-size` of the stacked pin.
+ * @param {string} [stackedOptions.text='*'] Text beside the pin, `null` for none.
+ * @param {object} [stackedOptions.layout] Extra layout properties of the symbol layer.
+ * @param {object} [stackedOptions.paint] Extra paint properties of the symbol layer.
+ * @returns {void}
+ */
+function addStackedLayer(el, layerId, sourceId, stackedOptions) {
+  const map = el.mapInstance;
+  const options = { ...DEFAULT_STACKED_OPTIONS };
+  for (const [key, value] of Object.entries(stackedOptions)) {
+    if (value === undefined) continue;
+    if (key === 'layout' || key === 'paint') {
+      options[key] = { ...DEFAULT_STACKED_OPTIONS[key], ...value };
+    } else {
+      options[key] = value;
+    }
+  }
+  const icon = options.icon ?? map.getLayoutProperty(layerId, 'icon-image');
+  const iconAnchor = map.getLayoutProperty(layerId, 'icon-anchor');
+
+  map.addLayer(
+    {
+      id: `${layerId}-stacked`,
+      type: 'symbol',
+      source: sourceId,
+      filter: ['has', 'point_count'],
+      layout: {
+        ...options.layout,
+        'icon-image': icon,
+        'icon-size': options.size,
+        'icon-allow-overlap': true,
+        'text-allow-overlap': true,
+        ...(iconAnchor ? { 'icon-anchor': iconAnchor } : {}),
+        ...(options.text ? { 'text-field': options.text } : {}),
+      },
+      paint: options.paint,
+    },
+    layerId,
+  );
+  el.ourLayers.push(`${layerId}-stacked`);
 }
 
 /**
@@ -149,11 +242,14 @@ function addClusterLayer(el, layerId, sourceId, popupColumn, canCluster, cluster
  */
 function addClusterSpiderfying(el, layerId, sourceId, popupColumn, clusterOptions) {
   // Close the spiderfy when clicking outside of the spiderfy layers.
+  const stackedLayerId = `${layerId}-stacked`;
+  const clusterClickLayers = [`${layerId}-clusters`];
+  if (el.mapInstance.getLayer(stackedLayerId)) clusterClickLayers.push(stackedLayerId);
   const spiderfyLayers = [
     'spiderfy-lines',
     'spiderfy-pins',
     `${layerId}-cluster-count`,
-    `${layerId}-clusters`,
+    ...clusterClickLayers,
     layerId,
   ];
   el.mapInstance.on('click', async (e) => {
@@ -165,7 +261,7 @@ function addClusterSpiderfying(el, layerId, sourceId, popupColumn, clusterOption
       closeSpiderfy(el);
     }
   });
-  el.mapInstance.on('click', `${layerId}-clusters`, (e) => {
+  el.mapInstance.on('click', clusterClickLayers, (e) => {
     onClusterClick(e, el, layerId, sourceId, clusterOptions || {});
   });
 
@@ -213,39 +309,150 @@ function addSpiderfyingLayers(el) {
     type: 'symbol',
     source: 'spiderfy-pins-source',
   });
+
+  // Report clicks on spread pins to Shiny as a click on the layer they came from.
+  // This is done once here (not per layer), as the spiderfy pins layer is shared by all layers.
+  if (HTMLWidgets.shinyMode) {
+    el.mapInstance.on('click', 'spiderfy-pins', (e) => {
+      setShinyClickedFeature(el.id, el.spiderfyLayerId || 'spiderfy-pins', e.features[0], true);
+    });
+  }
+}
+
+const DEFAULT_SPIDERFY_LAYOUT_OPTIONS = {
+  layout: 'auto',
+  maxCircleCount: 10,
+  orderDirection: 'asc',
+  spiral: { startRadius: 45, ringGap: 44, spacing: 44 },
+  labelOptions: {
+    layout: {
+      'text-font': ['Open Sans Regular'],
+      'text-size': 11,
+      'text-offset': [0, 1.6],
+      'text-anchor': 'top',
+    },
+    paint: {
+      'text-color': '#08306B',
+      'text-halo-color': '#FFFFFF',
+      'text-halo-width': 1.5,
+    },
+  },
+};
+
+/**
+ * Merge spiderfy layout options. Later sources win, missing (null) values are skipped, and the
+ * nested `spiral` and `labelOptions` objects are merged key by key.
+ *
+ * Note that `spiderfyOptions.layout` is also the name of the line layer's layout properties, so
+ * `layout` is only taken as the spiderfy layout ("auto", "circle" or "spiral") when it is a string.
+ *
+ * @param {...object} sources Spiderfy options, in increasing priority.
+ * @returns {object} The merged options.
+ */
+function mergeSpiderfyLayoutOptions(...sources) {
+  const result = {};
+  for (const source of sources) {
+    if (!source) continue;
+    for (const [key, value] of Object.entries(source)) {
+      if (value === null || value === undefined) continue;
+      if (key === 'layout' && typeof value !== 'string') continue;
+      if (key === 'paint') continue;
+      if (key === 'spiral') {
+        result.spiral = { ...result.spiral, ...value };
+      } else if (key === 'labelOptions') {
+        result.labelOptions = {
+          layout: { ...result.labelOptions?.layout, ...value.layout },
+          paint: { ...result.labelOptions?.paint, ...value.paint },
+        };
+      } else {
+        result[key] = value;
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Work out the spiderfy layout options for a cluster. Priority, lowest to highest: defaults, the
+ * map's cluster options, the layer's cluster options, and then `groupBy.options` when the
+ * cluster's pins have more than one distinct value of `groupBy.column`.
+ *
+ * @param {object} el HTML widget element containing the map instance.
+ * @param {object} clusterOptions Layer level cluster options.
+ * @param {object[]} features The pins in the cluster.
+ * @returns {object} The spiderfy layout options to use.
+ */
+function getSpiderfyLayoutOptions(el, clusterOptions, features) {
+  const legacyOrder = (options) => ({
+    orderKey: options?.orderKey,
+    orderDirection: options?.orderDirection,
+  });
+  const options = mergeSpiderfyLayoutOptions(
+    DEFAULT_SPIDERFY_LAYOUT_OPTIONS,
+    legacyOrder(el.clusterOptions),
+    el.clusterOptions?.spiderfyOptions,
+    legacyOrder(clusterOptions),
+    clusterOptions?.spiderfyOptions,
+  );
+
+  const groupBy = options.groupBy;
+  if (groupBy?.column) {
+    const values = new Set();
+    features.forEach((f) => {
+      const value = f.properties?.[groupBy.column];
+      if (value !== null && value !== undefined) values.add(value);
+    });
+    if (values.size > 1) {
+      return mergeSpiderfyLayoutOptions(options, groupBy.options);
+    }
+  }
+  return options;
 }
 
 /**
  * Update the coordinates of cluster features to spiderfy them around a center point.
+ *
+ * Pins are laid out on a circle, on a spiral, or on a circle up to `maxCircleCount` pins and a
+ * spiral for more. The spiral is Archimedean with a constant distance between neighbouring pins.
  *
  * @param {object} map MapLibre map instance.
  * @param {object[]} features Cluster features to spiderfy.
  * @param {number[]} centerLngLat Cluster center coordinates as [lng, lat].
  * @param {object} [options={}] Optional spiderfy options to configure spiderfying behavior.
  * @param {string} [options.orderKey] Optional property key to order the features by before
- *   spiderfying.
+ *   spiderfying, nearest the centre first. Missing values go last.
  * @param {string} [options.orderDirection='asc'] Optional order direction ('asc' or 'desc') for
  *   ordering features.
- * @param {number} [options.baseRadiusPx=50] Initial radius in pixels for the spiderfy circles.
- * @param {number} [options.spacing=40] Distance in pixels between points in the spiral.
+ * @param {string} [options.layout='auto'] 'auto' uses a circle up to `maxCircleCount` pins and then
+ *   a spiral, 'circle' and 'spiral' always use that layout.
+ * @param {number} [options.baseRadiusPx=50] Minimum radius in pixels of the circle layout. The
+ *   circle grows beyond this so that neighbouring pins are `spiral.spacing` apart.
  * @param {number} [options.maxCircleCount=10] Max number of points to have in a circle before
- *   switching to a spiral pattern.
+ *   switching to a spiral pattern (when `layout` is 'auto').
+ * @param {object} [options.spiral] Spiral sizes in pixels. `startRadius` is the distance of the
+ *   first pin from the centre, `ringGap` the distance between turns and `spacing` the distance
+ *   between neighbouring pins along the spiral.
  * @returns {object[]} Cluster features with updated coordinates for spiderfying.
  */
 function getSpiderfiedFeatures(map, features, centerLngLat, options = {}) {
   const {
     baseRadiusPx = 50,
-    spacing = 40,
-    maxCircleCount = 10,
+    maxCircleCount = DEFAULT_SPIDERFY_LAYOUT_OPTIONS.maxCircleCount,
+    layout = 'auto',
     orderKey,
     orderDirection = 'asc',
   } = options;
+  const { startRadius, ringGap, spacing } = {
+    ...DEFAULT_SPIDERFY_LAYOUT_OPTIONS.spiral,
+    ...options.spiral,
+  };
   if (orderKey) {
     features = features?.sort((a, b) => {
       const aOrderVal = a.properties?.[orderKey];
       const bOrderVal = b.properties?.[orderKey];
       const beforeVal = orderDirection === 'asc' ? -1 : 1;
       const afterVal = orderDirection === 'asc' ? 1 : -1;
+      if (aOrderVal == null && bOrderVal == null) return 0;
       if (aOrderVal == null) return 1;
       if (bOrderVal == null) return -1;
 
@@ -256,45 +463,59 @@ function getSpiderfiedFeatures(map, features, centerLngLat, options = {}) {
   const result = [];
   const total = features.length;
 
-  if (total <= maxCircleCount) {
-    // Simple circle
-    const angleStep = (2 * Math.PI) / total;
+  const place = (feature, x, y) => {
+    const coord = map.unproject([x, y]);
+    const placed = structuredClone(feature);
+    placed.geometry.coordinates = [coord.lng, coord.lat];
+    result.push(placed);
+  };
 
+  const useCircle = layout === 'circle' || (layout !== 'spiral' && total <= maxCircleCount);
+  if (useCircle) {
+    // Grow the circle so that neighbouring pins are at least `spacing` apart
+    const radius =
+      total > 1 ? Math.max(baseRadiusPx, spacing / (2 * Math.sin(Math.PI / total))) : baseRadiusPx;
+    const angleStep = (2 * Math.PI) / total;
     for (let i = 0; i < total; i++) {
       const angle = i * angleStep;
-      const x = center.x + baseRadiusPx * Math.cos(angle);
-      const y = center.y + baseRadiusPx * Math.sin(angle);
-      const coord = map.unproject([x, y]);
-
-      const feature = structuredClone(features[i]);
-      feature.geometry.coordinates = [coord.lng, coord.lat];
-      result.push(feature);
+      place(features[i], center.x + radius * Math.cos(angle), center.y + radius * Math.sin(angle));
     }
   } else {
-    // Spiral with constant arc length between points
-    let θ = 0;
-    const b0 = 5; // base growth
-    const bGrowth = 0.1; // growth per radian
-
+    // Archimedean spiral with a constant distance between neighbouring points
+    const growth = ringGap / (2 * Math.PI); // Radius gained per radian
+    let theta = 0;
     for (let i = 0; i < total; i++) {
-      const currentB = b0 + bGrowth * θ;
-      const r = baseRadiusPx + currentB * θ;
-      const x = center.x + r * Math.cos(θ);
-      const y = center.y + r * Math.sin(θ);
-      const coord = map.unproject([x, y]);
-
-      const feature = structuredClone(features[i]);
-      feature.geometry.coordinates = [coord.lng, coord.lat];
-      result.push(feature);
-
-      // Approximate next Δθ to maintain constant arc length
-      const dθ = spacing / Math.sqrt(currentB * currentB + r * r);
-      θ += dθ;
+      const r = startRadius + growth * theta;
+      place(features[i], center.x + r * Math.cos(theta), center.y + r * Math.sin(theta));
+      theta += spacing / Math.sqrt(r * r + growth * growth);
     }
   }
   return result;
 }
 
+/**
+ * Show a label from a property under the spiderfied pins, or clear the labels.
+ * The spiderfy pins layer is shared by all clusters, so labels from a previous cluster must be
+ * cleared when the new cluster has none.
+ *
+ * @param {object} map MapLibre map instance.
+ * @param {object} options Spiderfy layout options, with `labelColumn` and `labelOptions`.
+ * @returns {void}
+ */
+function setSpiderfyLabels(map, options) {
+  const layerId = 'spiderfy-pins';
+  if (!options.labelColumn) {
+    map.setLayoutProperty(layerId, 'text-field', '');
+    return;
+  }
+  Object.entries(options.labelOptions?.layout || {}).forEach(([prop, value]) =>
+    map.setLayoutProperty(layerId, prop, value),
+  );
+  Object.entries(options.labelOptions?.paint || {}).forEach(([prop, value]) =>
+    map.setPaintProperty(layerId, prop, value),
+  );
+  map.setLayoutProperty(layerId, 'text-field', ['coalesce', ['get', options.labelColumn], '']);
+}
 /**
  * Get the GeoJSON data for the lines used in the spiderfied cluster.
  *
@@ -316,82 +537,143 @@ function getSpiderfyLines(center, features) {
 }
 
 /**
+ * Read a cluster option, preferring the layer's options over the map's global cluster options.
+ *
+ * @param {object} el HTML widget element containing the map instance.
+ * @param {object} clusterOptions Layer level cluster options.
+ * @param {string} name Name of the option.
+ * @returns {*} The layer option if set, otherwise the global option.
+ */
+function getClusterOption(el, clusterOptions, name) {
+  return clusterOptions?.[name] ?? el.clusterOptions?.[name];
+}
+
+/**
+ * Open the spiderfy for a cluster.
+ *
+ * @param {object} el HTML widget element containing the map instance.
+ * @param {string} layerId Layer ID that the cluster belongs to.
+ * @param {string} sourceId Source ID of the cluster.
+ * @param {number} clusterId ID of the cluster to spiderfy.
+ * @param {number[]} clusterCoords Cluster centre as [lng, lat].
+ * @param {object} clusterOptions Layer level cluster options.
+ * @returns {Promise<void>}
+ *
+ * @see {@link getSpiderfiedFeatures}
+ * @see {@link getSpiderfyLines}
+ * @see {@link copyLayerStyle}
+ */
+async function spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, clusterOptions) {
+  const spiderfyOptions = clusterOptions?.spiderfyOptions || {};
+  const maxSpiderfyPins =
+    spiderfyOptions.maxSpiderfyPins || el.clusterOptions.spiderfyOptions?.maxSpiderfyPins;
+
+  el.openClusterId = clusterId; // Store the currently open cluster ID
+  el.spiderfyLayerId = layerId; // The layer the spread pins came from
+
+  // Get all features that are in the cluster
+  const clusterFeatures = await el.mapInstance
+    .getSource(sourceId)
+    .getClusterLeaves(clusterId, maxSpiderfyPins);
+  const layoutOptions = getSpiderfyLayoutOptions(el, clusterOptions, clusterFeatures);
+  // Copy the features and change coords for spiderfying
+  const spiderfiedFeatures = getSpiderfiedFeatures(
+    el.mapInstance,
+    clusterFeatures,
+    clusterCoords,
+    layoutOptions,
+  );
+  // Get the lines between the spiderfied points
+  const spiderfyLines = getSpiderfyLines(clusterCoords, spiderfiedFeatures);
+  el.mapInstance.getSource('spiderfy-lines-source').setData(spiderfyLines);
+  el.mapInstance.getSource('spiderfy-pins-source').setData({
+    type: 'FeatureCollection',
+    features: spiderfiedFeatures,
+  });
+  // Draw the spread pins over layers that were added after the map was created
+  el.mapInstance.moveLayer('spiderfy-lines');
+  el.mapInstance.moveLayer('spiderfy-pins');
+  copyLayerStyle(el.mapInstance, layerId, 'spiderfy-pins'); // Make sure the style matches the original layer
+  // Never hide a spread pin where it touches another symbol (after the style copy, which would
+  // otherwise bring the original layer's setting back)
+  el.mapInstance.setLayoutProperty('spiderfy-pins', 'icon-allow-overlap', true);
+  setSpiderfyLabels(el.mapInstance, layoutOptions);
+}
+/**
  * Perform actions when a cluster is clicked on the map.
- * If the cluster is clicked at max zoom, it will spiderfy the points.
- * Otherwise, it will zoom in on the cluster.
+ *
+ * With `maxClickZoom` set, the map zooms to the zoom level where the cluster splits up, unless
+ * that is beyond `maxClickZoom` (this includes pins at the same point), in which case the cluster
+ * is spiderfied. Without it, the cluster is spiderfied at max zoom (or when `zoomOnClick` is
+ * `false`) and otherwise the map zooms to fit the cluster's pins.
+ * Clicking a cluster that is already spiderfied closes it.
  *
  * @param {object} e Map click event.
  * @param {object} el HTML widget element containing the map instance.
  * @param {string} layerId  Layer ID that the clusters belong to.
  * @param {string} sourceId Source ID of the cluster.
  * @param {object} clusterOptions Cluster options to configure cluster behavior. This includes the
- *   `spiderfyOptions` object for customising spiderfying.
+ *   `spiderfyOptions` object for customising spiderfying and `maxClickZoom`.
  * @returns {void}
  *
  * @see {@link closeSpiderfy}
- * @see {@link getSpiderfiedFeatures}
- * @see {@link getSpiderfyLines}
- * @see {@link copyLayerStyle}
+ * @see {@link spiderfyCluster}
  */
 async function onClusterClick(e, el, layerId, sourceId, clusterOptions) {
-  const spiderfyOptions = clusterOptions?.spiderfyOptions || {};
-  closeSpiderfy(el); // Close any open cluster before opening a new one
+  const map = el.mapInstance;
+  clusterOptions = clusterOptions || {};
+  const spiderfyOptions = clusterOptions.spiderfyOptions || {};
 
   // Get the cluster that was clicked
-  const features = el.mapInstance.queryRenderedFeatures(e.point, {
-    layers: [`${layerId}-clusters`],
+  const stackedLayerId = `${layerId}-stacked`;
+  const features = map.queryRenderedFeatures(e.point, {
+    layers: [`${layerId}-clusters`, ...(map.getLayer(stackedLayerId) ? [stackedLayerId] : [])],
   });
+  if (features.length === 0) return;
   const clusterId = features[0].properties.cluster_id;
+  const clusterCoords = features[0].geometry.coordinates;
 
-  const maxSpiderfyPins =
-    spiderfyOptions?.maxSpiderfyPins || el.clusterOptions.spiderfyOptions?.maxSpiderfyPins;
-  const zoomOnClick = clusterOptions?.zoomOnClick
-    ? clusterOptions?.zoomOnClick
-    : el.clusterOptions.zoomOnClick;
-  // Cluster clicked on max zoom - toggle spiderfy
-  if (el.mapInstance.getZoom() >= el.maxZoom || zoomOnClick === false) {
-    if (el.openClusterId === clusterId) {
-      el.openClusterId = null; // Click was to close spiderfy
+  // Check this before closing, as closing clears the open cluster ID
+  const wasOpen = el.openClusterId === clusterId;
+  closeSpiderfy(el); // Close any open cluster before opening a new one
+  if (wasOpen) return; // Click was to close spiderfy
+
+  // A stacked pin only stands for pins at the same point, so there is nothing to zoom into
+  if (features[0].layer.id === stackedLayerId) {
+    await spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, clusterOptions);
+    return;
+  }
+
+  const source = map.getSource(sourceId);
+  const maxClickZoom = getClusterOption(el, clusterOptions, 'maxClickZoom');
+
+  if (maxClickZoom != null) {
+    const expansionZoom = await source.getClusterExpansionZoom(clusterId);
+    if (expansionZoom <= maxClickZoom && map.getZoom() < expansionZoom) {
+      map.easeTo({ center: clusterCoords, zoom: expansionZoom, duration: 500 });
       return;
     }
+    await spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, clusterOptions);
+    return;
+  }
 
-    el.openClusterId = clusterId; // Store the currently open cluster ID
-    const clusterCoords = features[0].geometry.coordinates;
-
-    // Get all features that are in the cluster
-    var clusterFeatures = await el.mapInstance
-      .getSource(sourceId)
-      .getClusterLeaves(clusterId, maxSpiderfyPins);
-    // Copy the features and change coords for spiderfying
-    const spiderfiedFeatures = getSpiderfiedFeatures(
-      el.mapInstance,
-      clusterFeatures,
-      clusterCoords,
-      {
-        orderKey: clusterOptions.orderKey || el.clusterOptions.orderKey,
-        orderDirection: clusterOptions.orderDirection || el.clusterOptions.orderDirection,
-      },
-    );
-    // Get the lines between the spiderfied points
-    const spiderfyLines = getSpiderfyLines(clusterCoords, spiderfiedFeatures);
-    el.mapInstance.getSource('spiderfy-lines-source').setData(spiderfyLines);
-    el.mapInstance.getSource('spiderfy-pins-source').setData({
-      type: 'FeatureCollection',
-      features: spiderfiedFeatures,
-    });
-    copyLayerStyle(el.mapInstance, layerId, 'spiderfy-pins'); // Make sure the style matches the original layer
+  const zoomOnClick = clusterOptions.zoomOnClick
+    ? clusterOptions.zoomOnClick
+    : el.clusterOptions.zoomOnClick;
+  // Cluster clicked on max zoom - spiderfy
+  if (map.getZoom() >= el.maxZoom || zoomOnClick === false) {
+    await spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, clusterOptions);
     return;
   }
   // Zoom in on the cluster
-  var clusterFeatures = await el.mapInstance
-    .getSource(sourceId)
-    .getClusterLeaves(clusterId, maxSpiderfyPins);
+  const maxSpiderfyPins =
+    spiderfyOptions.maxSpiderfyPins || el.clusterOptions.spiderfyOptions?.maxSpiderfyPins;
+  const clusterFeatures = await source.getClusterLeaves(clusterId, maxSpiderfyPins);
   const bounds = getPointFeaturesBounds(clusterFeatures);
   if (bounds) {
-    el.mapInstance.fitBounds(bounds, { padding: 100, duration: 500 });
+    map.fitBounds(bounds, { padding: 100, duration: 500 });
   }
 }
-
 const DEFAULT_CLUSTER_OPTS = {
   cluster: true,
   clusterRadius: 50,
@@ -460,9 +742,15 @@ function toggleLayerClustering(map, layerId, enable) {
     } else {
       addFilterToLayer(map, layerId, null); // Remove filter to show all points
     }
-    const visibility = haveClustering ? 'visible' : 'none';
+    // With clustering off, a stacked pin (if the layer has one) replaces the cluster circles
+    const hasStacked = !!map.getLayer(`${layerId}-stacked`);
+    const showStacked = hasStacked && !enable;
+    const visibility = haveClustering && !showStacked ? 'visible' : 'none';
     map.setLayoutProperty(`${layerId}-clusters`, 'visibility', visibility);
     map.setLayoutProperty(`${layerId}-cluster-count`, 'visibility', visibility);
+    if (hasStacked) {
+      map.setLayoutProperty(`${layerId}-stacked`, 'visibility', showStacked ? 'visible' : 'none');
+    }
   }
 }
 
@@ -488,4 +776,5 @@ function closeSpiderfy(el) {
     features: [],
   });
   el.openClusterId = null;
+  el.spiderfyLayerId = null;
 }
