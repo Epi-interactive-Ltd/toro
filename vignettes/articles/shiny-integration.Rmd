@@ -435,4 +435,5 @@ observe({
 | Layer selected | `<mapId>_layer_selected` | Triggered when a layer is selected from a control panel. |
 | Animation control | `<mapId>_animation_control` | Triggered when an animation control is used. |
 | Animation speed changed | `<mapId>_animation_speed_changed` | Triggered when the animation speed is changed. |
+| Map image | `<mapId>_image` | A PNG data URL of what the map shows, after `request_map_image()`. |
 

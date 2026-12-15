@@ -813,6 +813,16 @@ HTMLWidgets.widget({
         return el.maxZoom;
       },
 
+      /**
+       * Get an image of what the map shows.
+       * Waits for the map to finish loading first.
+       *
+       * @example HTMLWidgets.find('#map').getImage().then((dataUrl) => { ... });
+       * @returns {Promise<string>} A PNG data URL of the map.
+       */
+      getImage: function () {
+        return getMapCanvasImage(mapInstance);
+      },
       getControlPanels: function () {
         return el.controlPanels;
       },
@@ -1126,6 +1136,14 @@ if (HTMLWidgets.shinyMode) {
   Shiny.addCustomMessageHandler('closePopups', function (message) {
     withMapInstance(message.id, function (el) {
       closeAllPopups(el.mapInstance);
+    });
+  });
+  Shiny.addCustomMessageHandler('requestMapImage', function (message) {
+    withMapInstance(message.id, function (el) {
+      el.widgetInstance.getImage().then(
+        (dataUrl) => updateShiny(`${message.id}_image`, dataUrl),
+        (error) => console.error('Failed to get the map image:', error)
+      );
     });
   });
   Shiny.addCustomMessageHandler('addMapSource', function (message) {

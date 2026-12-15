@@ -298,3 +298,48 @@ save_map_html <- function(
   message("Map saved as HTML to: ", filepath)
   invisible(filepath)
 }
+
+#' Request an image of the map from the browser
+#'
+#' Unlike [export_map_image()], which renders the map in a headless browser, this captures what the
+#' map shows in the user's browser. The image is sent back to Shiny as a PNG data URL in
+#' `input$<mapId>_image` (e.g. `input$map_image`), once the map has finished loading.
+#'
+#' In JavaScript, `HTMLWidgets.find('#map').getImage()` returns a promise of the same data URL.
+#'
+#' @param proxy The map proxy object created by `mapProxy()`.
+#' @return The map proxy object.
+#' @export
+#'
+#' @seealso [export_map_image()]
+#'
+#' @examples
+#' if(interactive()){
+#' library(shiny)
+#' library(toro)
+#'
+#' ui <- fluidPage(
+#'  mapOutput("map"),
+#'  actionButton("capture", "Capture map")
+#' )
+#' server <- function(input, output, session) {
+#'  output$map <- renderMap({
+#'    map()
+#'  })
+#'
+#'  observe({
+#'    request_map_image(mapProxy("map"))
+#'  }) |>
+#'    bindEvent(input$capture)
+#'
+#'  observe({
+#'    # A "data:image/png;base64,..." string
+#'    print(substr(input$map_image, 1, 30))
+#'  }) |>
+#'    bindEvent(input$map_image)
+#' }
+#' }
+request_map_image <- function(proxy) {
+  proxy$session$sendCustomMessage("requestMapImage", list(id = proxy$id))
+  proxy
+}

@@ -178,6 +178,7 @@ reference:
     desc: 'Additional functions'
     contents:
       - export_map_image
+      - request_map_image
       - save_map_html
       - check_chrome_available
 
