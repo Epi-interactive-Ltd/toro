@@ -34,6 +34,9 @@
 #'      See the [cluster vignette](https://epi-interactive-ltd.github.io/toro/articles/layers.html)
 #'      for details on available options. This includes `maxClickZoom`, the highest zoom level a
 #'      cluster click will zoom to before spreading the pins out instead (default NULL).
+#'    \item touchTapRadius: The distance in pixels around a tap on a touch screen to look for pins
+#'      with a popup. The nearest pin's popup is opened, and popups are closed if there is none. This
+#'      helps with small pins on devices such as iPads. Default is `NULL` (a tap has to hit the pin).
 #'    \item attributionPosition: The position of the attribution control. Default is "bottom-right".
 #'  }
 #' @return An object of class \code{htmlwidget} representing the map.

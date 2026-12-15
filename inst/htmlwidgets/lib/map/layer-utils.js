@@ -639,6 +639,45 @@ function addFilterToLayer(map, layerId, filter) {
 }
 
 /**
+ * Open the popup of a feature, replacing any open popup.
+ *
+ * @param {object} map MapLibre map instance.
+ * @param {object} feature The feature to show the popup of.
+ * @param {object} lngLat The location of the click/tap that opened it, used when the feature is
+ *   not a point and to pick the copy of the world to show the popup in.
+ * @param {string} popupColumn Column name in the feature's properties to use for the popup content.
+ * @returns {void}
+ */
+function openFeaturePopup(map, feature, lngLat, popupColumn) {
+  // Close any existing popups before opening a new one
+  closeAllPopups(map);
+
+  const description = feature.properties[popupColumn];
+
+  // Don't show popup if the property doesn't exist or is undefined/null
+  if (description === undefined || description === null) {
+    return;
+  }
+
+  // For non-Point geometries (LineString, Polygon), use the clicked location
+  let coordinates =
+    feature.geometry.type === 'Point'
+      ? feature.geometry.coordinates.slice()
+      : [lngLat.lng, lngLat.lat];
+
+  // Ensure that if the map is zoomed out such that multiple
+  // copies of the feature are visible, the popup appears
+  // over the copy being pointed to.
+  coordinates[0] = getNearestWorldLng(lngLat.lng, coordinates[0]);
+
+  const popup = new maplibregl.Popup({ className: 'popup-overlay' })
+    .setLngLat(coordinates)
+    .setHTML(description)
+    .addTo(map);
+  map._popup = popup;
+}
+
+/**
  * Add a popup to a specific layer in a MapLibre map.
  *
  * @param {object} map MapLibre map instance.
@@ -646,43 +685,100 @@ function addFilterToLayer(map, layerId, filter) {
  * @param {string} popupColumn Column name in the layer's properties to use for the popup content.
  */
 function addLayerPopup(map, layerId, popupColumn) {
+  // Remember which layers have popups (used for touch taps)
+  map._popupColumns = { ...map._popupColumns, [layerId]: popupColumn };
+
   map.on('click', layerId, (e) => {
-    // Close any existing popups before opening a new one
-    closeAllPopups(map);
-
-    let coordinates = e.features[0].geometry.coordinates.slice();
-    const description = e.features[0].properties[popupColumn];
-
-    // Don't show popup if the property doesn't exist or is undefined/null
-    if (description === undefined || description === null) {
-      return;
-    }
-
-    const featureType = e.features[0].geometry.type;
-
-    if (!coordinates || featureType !== 'Point') {
-      // For non-Point geometries (LineString, Polygon), extract first coordinate pair
-      if (!coordinates || featureType !== 'Point') {
-        // Fallback to clicked location if no coordinates available
-        coordinates = [e.lngLat.lng, e.lngLat.lat];
-      }
-    }
-
-    // Ensure that if the map is zoomed out such that multiple
-    // copies of the feature are visible, the popup appears
-    // over the copy being pointed to.
-    coordinates[0] = getNearestWorldLng(e.lngLat.lng, coordinates[0]);
-
-    const popup = new maplibregl.Popup({ className: 'popup-overlay' })
-      .setLngLat(coordinates)
-      .setHTML(description)
-      .addTo(map);
-    map._popup = popup;
+    openFeaturePopup(map, e.features[0], e.lngLat, popupColumn);
   });
 
   addLayerCursor(map, [layerId]);
 }
 
+/**
+ * Make taps on touch screens find pins near the tap, as the hit area of a pin is small and a tap
+ * often misses it. A tap is a single finger touch that is short and moves little. The popup of the
+ * nearest pin (of a layer with a popup, or a spread out pin) within `radius` pixels is opened. If
+ * there is none, popups are closed.
+ *
+ * The map starts moving as a tap ends on some devices, which would close the popup that was just
+ * opened, so popup closes from moving are ignored for a short time after (see
+ * `setupPopupCloseHandlers`).
+ *
+ * @param {object} map MapLibre map instance.
+ * @param {number} radius Distance in pixels around a tap to look for pins.
+ * @returns {void}
+ */
+function addTouchTapPopups(map, radius) {
+  const MAX_TAP_MS = 500;
+  const MAX_TAP_MOVE_PX = 30;
+  const IGNORE_MOVE_CLOSE_MS = 400;
+  const canvas = map.getCanvas();
+  let start = null;
+
+  canvas.addEventListener(
+    'touchstart',
+    (e) => {
+      // Only a single finger touch can be a tap
+      start =
+        e.touches.length === 1
+          ? { x: e.touches[0].clientX, y: e.touches[0].clientY, time: Date.now() }
+          : null;
+    },
+    { passive: true },
+  );
+
+  canvas.addEventListener(
+    'touchend',
+    (e) => {
+      const touch = e.changedTouches[0];
+      const wasTap =
+        start &&
+        e.touches.length === 0 &&
+        e.changedTouches.length === 1 &&
+        Date.now() - start.time < MAX_TAP_MS &&
+        Math.hypot(touch.clientX - start.x, touch.clientY - start.y) < MAX_TAP_MOVE_PX;
+      start = null;
+      if (!wasTap) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const point = { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+      const popupColumns = map._popupColumns || {};
+      const layers = Object.keys(popupColumns).filter((id) => map.getLayer(id));
+
+      const features = layers.length
+        ? map.queryRenderedFeatures(
+            [
+              [point.x - radius, point.y - radius],
+              [point.x + radius, point.y + radius],
+            ],
+            { layers },
+          )
+        : [];
+
+      // Pick the pin nearest the tap
+      let nearest = null;
+      let nearestDistance = Infinity;
+      for (const feature of features) {
+        if (feature.geometry.type !== 'Point') continue;
+        const projected = map.project(feature.geometry.coordinates);
+        const distance = Math.hypot(projected.x - point.x, projected.y - point.y);
+        if (distance < nearestDistance) {
+          nearest = feature;
+          nearestDistance = distance;
+        }
+      }
+
+      if (nearest) {
+        map._ignoreMoveCloseUntil = Date.now() + IGNORE_MOVE_CLOSE_MS;
+        openFeaturePopup(map, nearest, map.unproject(point), popupColumns[nearest.layer.id]);
+      } else {
+        closeAllPopups(map);
+      }
+    },
+    { passive: true },
+  );
+}
 /**
  * Move a longitude to the copy of the world that is nearest a reference longitude.
  * Needed when the map is zoomed out so that several copies of the world are visible.

@@ -518,6 +518,11 @@ HTMLWidgets.widget({
           // Add event handlers to close popups on various map interactions
           setupPopupCloseHandlers(mapInstance);
 
+          // Make taps on touch screens find pins near the tap
+          if (x.options.touchTapRadius) {
+            addTouchTapPopups(mapInstance, x.options.touchTapRadius);
+          }
+
           mapInstance.addControl(
             new maplibregl.AttributionControl({
               compact: true,
@@ -1507,6 +1512,8 @@ window.handleVisibilityToggle = function (layerId, mapId, toggleElement) {
 function setupPopupCloseHandlers(map) {
   // Close popups when the map is moved (dragged or panned)
   map.on('movestart', function () {
+    // A touch tap can start a move as it ends, which would close the popup it just opened
+    if (map._ignoreMoveCloseUntil && Date.now() < map._ignoreMoveCloseUntil) return;
     closeAllPopups(map);
   });
 

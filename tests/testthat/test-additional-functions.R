@@ -119,3 +119,8 @@ test_that("map passes spiderfy layout options through to the widget", {
   expect_identical(opts$spiral$spacing, 68)
   expect_identical(opts$labelColumn, "depth_label")
 })
+
+test_that("map passes touchTapRadius through to the widget", {
+  expect_identical(map(touchTapRadius = 20)$x$options$touchTapRadius, 20)
+  expect_null(map()$x$options$touchTapRadius)
+})

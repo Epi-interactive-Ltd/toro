@@ -47,3 +47,14 @@ observe({
 }) |>
   bindEvent(input$map_feature_click)
 ```
+
+## Popups on touch screens
+
+Pins are small, so on touch screens (notably iPads) a tap often misses the pin. Set
+`touchTapRadius` in `map()` to look for pins within that many pixels of a tap. The popup of the
+nearest pin opens, and stays open when the map starts to move as the tap ends. A tap with no pin
+nearby closes popups. By default (`NULL`) a tap has to hit the pin.
+
+```{r touch-tap, eval=FALSE}
+map(touchTapRadius = 20)
+```
