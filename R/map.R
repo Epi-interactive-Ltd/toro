@@ -32,7 +32,7 @@
 #'    \item initialLoaderColour: The colour of the initial loader. Default is "black".
 #'    \item clusterOptions: A list of options for clustering, if `can_cluster` is `TRUE`.
 #'      See the [cluster vignette](https://epi-interactive-ltd.github.io/toro/articles/layers.html)
-#'      for details on available options. This includes maxClickZoom, the highest zoom level a
+#'      for details on available options. This includes `maxClickZoom`, the highest zoom level a
 #'      cluster click will zoom to before spreading the pins out instead (default NULL).
 #'    \item attributionPosition: The position of the attribution control. Default is "bottom-right".
 #'  }

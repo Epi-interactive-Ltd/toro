@@ -71,7 +71,8 @@ function getSpiderfyOptions(spiderfyOptions) {
       'line-opacity': 0.3,
       ...spiderfyOptions?.paint,
     },
-    layout: { ...spiderfyOptions?.layout },
+    // layout can also be the pin layout ('auto', 'circle' or 'spiral'), which is not a line property
+    layout: typeof spiderfyOptions?.layout === 'object' ? { ...spiderfyOptions.layout } : {},
   };
 }
 
@@ -215,37 +216,140 @@ function addSpiderfyingLayers(el) {
   });
 }
 
+const DEFAULT_SPIDERFY_LAYOUT_OPTIONS = {
+  layout: 'auto',
+  maxCircleCount: 10,
+  orderDirection: 'asc',
+  spiral: { startRadius: 45, ringGap: 44, spacing: 44 },
+  labelOptions: {
+    layout: {
+      'text-font': ['Open Sans Regular'],
+      'text-size': 11,
+      'text-offset': [0, 1.6],
+      'text-anchor': 'top',
+    },
+    paint: {
+      'text-color': '#08306B',
+      'text-halo-color': '#FFFFFF',
+      'text-halo-width': 1.5,
+    },
+  },
+};
+
+/**
+ * Merge spiderfy layout options. Later sources win, missing (null) values are skipped, and the
+ * nested `spiral` and `labelOptions` objects are merged key by key.
+ *
+ * Note that `spiderfyOptions.layout` is also the name of the line layer's layout properties, so
+ * `layout` is only taken as the spiderfy layout ("auto", "circle" or "spiral") when it is a string.
+ *
+ * @param {...object} sources Spiderfy options, in increasing priority.
+ * @returns {object} The merged options.
+ */
+function mergeSpiderfyLayoutOptions(...sources) {
+  const result = {};
+  for (const source of sources) {
+    if (!source) continue;
+    for (const [key, value] of Object.entries(source)) {
+      if (value === null || value === undefined) continue;
+      if (key === 'layout' && typeof value !== 'string') continue;
+      if (key === 'paint') continue;
+      if (key === 'spiral') {
+        result.spiral = { ...result.spiral, ...value };
+      } else if (key === 'labelOptions') {
+        result.labelOptions = {
+          layout: { ...result.labelOptions?.layout, ...value.layout },
+          paint: { ...result.labelOptions?.paint, ...value.paint },
+        };
+      } else {
+        result[key] = value;
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Work out the spiderfy layout options for a cluster. Priority, lowest to highest: defaults, the
+ * map's cluster options, the layer's cluster options, and then `groupBy.options` when the
+ * cluster's pins have more than one distinct value of `groupBy.column`.
+ *
+ * @param {object} el HTML widget element containing the map instance.
+ * @param {object} clusterOptions Layer level cluster options.
+ * @param {object[]} features The pins in the cluster.
+ * @returns {object} The spiderfy layout options to use.
+ */
+function getSpiderfyLayoutOptions(el, clusterOptions, features) {
+  const legacyOrder = (options) => ({
+    orderKey: options?.orderKey,
+    orderDirection: options?.orderDirection,
+  });
+  const options = mergeSpiderfyLayoutOptions(
+    DEFAULT_SPIDERFY_LAYOUT_OPTIONS,
+    legacyOrder(el.clusterOptions),
+    el.clusterOptions?.spiderfyOptions,
+    legacyOrder(clusterOptions),
+    clusterOptions?.spiderfyOptions,
+  );
+
+  const groupBy = options.groupBy;
+  if (groupBy?.column) {
+    const values = new Set();
+    features.forEach((f) => {
+      const value = f.properties?.[groupBy.column];
+      if (value !== null && value !== undefined) values.add(value);
+    });
+    if (values.size > 1) {
+      return mergeSpiderfyLayoutOptions(options, groupBy.options);
+    }
+  }
+  return options;
+}
+
 /**
  * Update the coordinates of cluster features to spiderfy them around a center point.
+ *
+ * Pins are laid out on a circle, on a spiral, or on a circle up to `maxCircleCount` pins and a
+ * spiral for more. The spiral is Archimedean with a constant distance between neighbouring pins.
  *
  * @param {object} map MapLibre map instance.
  * @param {object[]} features Cluster features to spiderfy.
  * @param {number[]} centerLngLat Cluster center coordinates as [lng, lat].
  * @param {object} [options={}] Optional spiderfy options to configure spiderfying behavior.
  * @param {string} [options.orderKey] Optional property key to order the features by before
- *   spiderfying.
+ *   spiderfying, nearest the centre first. Missing values go last.
  * @param {string} [options.orderDirection='asc'] Optional order direction ('asc' or 'desc') for
  *   ordering features.
- * @param {number} [options.baseRadiusPx=50] Initial radius in pixels for the spiderfy circles.
- * @param {number} [options.spacing=40] Distance in pixels between points in the spiral.
+ * @param {string} [options.layout='auto'] 'auto' uses a circle up to `maxCircleCount` pins and then
+ *   a spiral, 'circle' and 'spiral' always use that layout.
+ * @param {number} [options.baseRadiusPx=50] Minimum radius in pixels of the circle layout. The
+ *   circle grows beyond this so that neighbouring pins are `spiral.spacing` apart.
  * @param {number} [options.maxCircleCount=10] Max number of points to have in a circle before
- *   switching to a spiral pattern.
+ *   switching to a spiral pattern (when `layout` is 'auto').
+ * @param {object} [options.spiral] Spiral sizes in pixels. `startRadius` is the distance of the
+ *   first pin from the centre, `ringGap` the distance between turns and `spacing` the distance
+ *   between neighbouring pins along the spiral.
  * @returns {object[]} Cluster features with updated coordinates for spiderfying.
  */
 function getSpiderfiedFeatures(map, features, centerLngLat, options = {}) {
   const {
     baseRadiusPx = 50,
-    spacing = 40,
-    maxCircleCount = 10,
+    maxCircleCount = DEFAULT_SPIDERFY_LAYOUT_OPTIONS.maxCircleCount,
+    layout = 'auto',
     orderKey,
     orderDirection = 'asc',
   } = options;
+  const { startRadius, ringGap, spacing } = {
+    ...DEFAULT_SPIDERFY_LAYOUT_OPTIONS.spiral,
+    ...options.spiral,
+  };
   if (orderKey) {
     features = features?.sort((a, b) => {
       const aOrderVal = a.properties?.[orderKey];
       const bOrderVal = b.properties?.[orderKey];
       const beforeVal = orderDirection === 'asc' ? -1 : 1;
       const afterVal = orderDirection === 'asc' ? 1 : -1;
+      if (aOrderVal == null && bOrderVal == null) return 0;
       if (aOrderVal == null) return 1;
       if (bOrderVal == null) return -1;
 
@@ -256,45 +360,59 @@ function getSpiderfiedFeatures(map, features, centerLngLat, options = {}) {
   const result = [];
   const total = features.length;
 
-  if (total <= maxCircleCount) {
-    // Simple circle
-    const angleStep = (2 * Math.PI) / total;
+  const place = (feature, x, y) => {
+    const coord = map.unproject([x, y]);
+    const placed = structuredClone(feature);
+    placed.geometry.coordinates = [coord.lng, coord.lat];
+    result.push(placed);
+  };
 
+  const useCircle = layout === 'circle' || (layout !== 'spiral' && total <= maxCircleCount);
+  if (useCircle) {
+    // Grow the circle so that neighbouring pins are at least `spacing` apart
+    const radius =
+      total > 1 ? Math.max(baseRadiusPx, spacing / (2 * Math.sin(Math.PI / total))) : baseRadiusPx;
+    const angleStep = (2 * Math.PI) / total;
     for (let i = 0; i < total; i++) {
       const angle = i * angleStep;
-      const x = center.x + baseRadiusPx * Math.cos(angle);
-      const y = center.y + baseRadiusPx * Math.sin(angle);
-      const coord = map.unproject([x, y]);
-
-      const feature = structuredClone(features[i]);
-      feature.geometry.coordinates = [coord.lng, coord.lat];
-      result.push(feature);
+      place(features[i], center.x + radius * Math.cos(angle), center.y + radius * Math.sin(angle));
     }
   } else {
-    // Spiral with constant arc length between points
-    let θ = 0;
-    const b0 = 5; // base growth
-    const bGrowth = 0.1; // growth per radian
-
+    // Archimedean spiral with a constant distance between neighbouring points
+    const growth = ringGap / (2 * Math.PI); // Radius gained per radian
+    let theta = 0;
     for (let i = 0; i < total; i++) {
-      const currentB = b0 + bGrowth * θ;
-      const r = baseRadiusPx + currentB * θ;
-      const x = center.x + r * Math.cos(θ);
-      const y = center.y + r * Math.sin(θ);
-      const coord = map.unproject([x, y]);
-
-      const feature = structuredClone(features[i]);
-      feature.geometry.coordinates = [coord.lng, coord.lat];
-      result.push(feature);
-
-      // Approximate next Δθ to maintain constant arc length
-      const dθ = spacing / Math.sqrt(currentB * currentB + r * r);
-      θ += dθ;
+      const r = startRadius + growth * theta;
+      place(features[i], center.x + r * Math.cos(theta), center.y + r * Math.sin(theta));
+      theta += spacing / Math.sqrt(r * r + growth * growth);
     }
   }
   return result;
 }
 
+/**
+ * Show a label from a property under the spiderfied pins, or clear the labels.
+ * The spiderfy pins layer is shared by all clusters, so labels from a previous cluster must be
+ * cleared when the new cluster has none.
+ *
+ * @param {object} map MapLibre map instance.
+ * @param {object} options Spiderfy layout options, with `labelColumn` and `labelOptions`.
+ * @returns {void}
+ */
+function setSpiderfyLabels(map, options) {
+  const layerId = 'spiderfy-pins';
+  if (!options.labelColumn) {
+    map.setLayoutProperty(layerId, 'text-field', '');
+    return;
+  }
+  Object.entries(options.labelOptions?.layout || {}).forEach(([prop, value]) =>
+    map.setLayoutProperty(layerId, prop, value),
+  );
+  Object.entries(options.labelOptions?.paint || {}).forEach(([prop, value]) =>
+    map.setPaintProperty(layerId, prop, value),
+  );
+  map.setLayoutProperty(layerId, 'text-field', ['coalesce', ['get', options.labelColumn], '']);
+}
 /**
  * Get the GeoJSON data for the lines used in the spiderfied cluster.
  *
@@ -353,11 +471,14 @@ async function spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, 
   const clusterFeatures = await el.mapInstance
     .getSource(sourceId)
     .getClusterLeaves(clusterId, maxSpiderfyPins);
+  const layoutOptions = getSpiderfyLayoutOptions(el, clusterOptions, clusterFeatures);
   // Copy the features and change coords for spiderfying
-  const spiderfiedFeatures = getSpiderfiedFeatures(el.mapInstance, clusterFeatures, clusterCoords, {
-    orderKey: clusterOptions.orderKey || el.clusterOptions.orderKey,
-    orderDirection: clusterOptions.orderDirection || el.clusterOptions.orderDirection,
-  });
+  const spiderfiedFeatures = getSpiderfiedFeatures(
+    el.mapInstance,
+    clusterFeatures,
+    clusterCoords,
+    layoutOptions,
+  );
   // Get the lines between the spiderfied points
   const spiderfyLines = getSpiderfyLines(clusterCoords, spiderfiedFeatures);
   el.mapInstance.getSource('spiderfy-lines-source').setData(spiderfyLines);
@@ -366,8 +487,8 @@ async function spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, 
     features: spiderfiedFeatures,
   });
   copyLayerStyle(el.mapInstance, layerId, 'spiderfy-pins'); // Make sure the style matches the original layer
+  setSpiderfyLabels(el.mapInstance, layoutOptions);
 }
-
 /**
  * Perform actions when a cluster is clicked on the map.
  *

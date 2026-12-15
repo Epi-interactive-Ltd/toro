@@ -103,3 +103,19 @@ test_that("map passes cluster click options through to the widget", {
   expect_identical(m$x$options$clusterOptions$maxClickZoom, 12)
   expect_null(map()$x$options$clusterOptions$maxClickZoom)
 })
+
+test_that("map passes spiderfy layout options through to the widget", {
+  m <- map(
+    clusterOptions = list(
+      spiderfyOptions = list(
+        layout = "spiral",
+        spiral = list(startRadius = 60, ringGap = 68, spacing = 68),
+        labelColumn = "depth_label"
+      )
+    )
+  )
+  opts <- m$x$options$clusterOptions$spiderfyOptions
+  expect_identical(opts$layout, "spiral")
+  expect_identical(opts$spiral$spacing, 68)
+  expect_identical(opts$labelColumn, "depth_label")
+})

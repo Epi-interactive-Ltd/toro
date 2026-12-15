@@ -67,6 +67,7 @@ HTMLWidgets.widget({
           circleOptions: getClusterCircleOptions(x.options.clusterColour, x.options.clusterOptions),
           textOptions: getClusterTextOptions(x.options.clusterOptions),
           spiderfyOptions: {
+            ...x.options.clusterOptions?.spiderfyOptions,
             maxSpiderfyPins: x.options?.clusterOptions?.spiderfyOptions?.maxSpiderfyPins || 100,
             ...getSpiderfyOptions(x.options.clusterOptions?.spiderfyOptions),
           },

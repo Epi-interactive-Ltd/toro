@@ -355,7 +355,7 @@ map(
 #### Customise spiderfy appearance
 
 Like with clusters you can customise the spiderfys appearance by changing `clusterOptions.spiderfyOptions.maxSpiderfyPins`.
-**Spiderfying appearance can only be set globally, not per layer.**
+**The line appearance can only be set globally, not per layer.**
 
 Available line (paint/layout) properties can be found [here](https://maplibre.org/maplibre-style-spec/layers/#line).
 
@@ -391,6 +391,46 @@ map(
   )
 ```
 
+
+#### Customise spiderfy layout, order and labels
+
+The layout options below can be set in `map()` for all layers, or on a layer to override them for
+that layer.
+
+```{r spiderfy-layout, eval=FALSE}
+spiderfyOptions = list(
+  # "auto": circle up to maxCircleCount pins, then spiral. "circle" or "spiral" force one.
+  layout = "auto",
+  maxCircleCount = 10,
+  # Spiral sizes in px: distance of the first pin from the centre, distance between turns and
+  # distance between neighbouring pins along the spiral. Keep these about the size of what is
+  # drawn (the pin plus its label) so that pins do not overlap.
+  spiral = list(startRadius = 45, ringGap = 44, spacing = 44),
+  # Order pins by a property, nearest the centre first. Missing values go last.
+  orderKey = "depth",
+  orderDirection = "asc",
+  # Text shown under each spread pin, taken from a property (format it in R first).
+  labelColumn = "depth_label",
+  labelOptions = list(
+    layout = list(`text-size` = 11, `text-offset` = c(0, 1.6), `text-anchor` = "top"),
+    paint = list(`text-color` = "#08306B", `text-halo-color` = "#FFFFFF", `text-halo-width` = 1.5)
+  ),
+  # When the spread pins have more than one distinct value of `column`, use these options
+  # instead (here: lay pins with different depths out by depth, with labels).
+  groupBy = list(
+    column = "depth",
+    options = list(
+      layout = "spiral",
+      orderKey = "depth",
+      labelColumn = "depth_label",
+      spiral = list(startRadius = 60, ringGap = 68, spacing = 68)
+    )
+  )
+)
+```
+
+With a circle layout the circle grows past its minimum radius so that neighbouring pins are at
+least `spiral.spacing` apart. Spread pins keep the style of their layer, so they match the legend.
 
 ### Cluster zoom on click
 
