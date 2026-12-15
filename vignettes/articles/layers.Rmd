@@ -279,6 +279,36 @@ map <- map |>
 map
 ```
 
+### Pins of any colour
+
+Making one image per colour in advance is not needed. Add an image template (an SVG path) once with
+`add_image_template()`, then use `get_image_template_id()` to get the image ID for any colour. The
+map draws the pin in that colour the first time a layer asks for it. The IDs can be used anywhere
+an image ID is expected, such as in `get_column_group()`, `get_column_steps()` or `case` rules.
+
+```{r image-template, eval=FALSE}
+map() |>
+  add_image_template(
+    prefix = "pin",
+    svg_path = "M12.16 0.5C5.72 0.5 ...Z", # or svg_file = "www/img/pin.svg"
+    width = 25,
+    height = 33,
+    scale = 2, # drawn at 2x, shown at icon_size 0.5
+    stroke = "#162F3F",
+    fill_rule = "evenodd"
+  ) |>
+  add_symbol_layer(
+    id = "pins",
+    source = pins,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id("pin", fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    )
+  )
+```
 
 ## Adding line layers
 

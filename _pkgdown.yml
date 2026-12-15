@@ -53,6 +53,8 @@ reference:
       - set_source_data
       - add_feature_server_source
       - add_image
+      - add_image_template
+      - get_image_template_id
   - title: 'Adding layers'
     desc: 'Functions to add map layers'
     contents:

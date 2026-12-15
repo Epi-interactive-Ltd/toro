@@ -74,6 +74,14 @@ HTMLWidgets.widget({
         };
         el.clusterColour = x.options.clusterColour;
 
+        // Draw image templates when a layer asks for them. This is set up before any layer is
+        // added so the first draw works.
+        el.imageTemplates = {};
+        addImageTemplateHandler(el);
+        Object.entries(x.imageTemplates || {}).forEach(([prefix, template]) =>
+          addImageTemplate(el, prefix, template)
+        );
+
         // Add any images that need to be added to the map for pins/icons
         addImagesToMap(mapInstance, x.options.imageSources);
 
@@ -1095,6 +1103,12 @@ if (HTMLWidgets.shinyMode) {
   Shiny.addCustomMessageHandler('addImageSource', function (message) {
     withMapInstance(message.id, function (el) {
       _addImageToMapSource(el.mapInstance, message.imageId, message.imageUrl);
+    });
+  });
+
+  Shiny.addCustomMessageHandler('addImageTemplate', function (message) {
+    withMapInstance(message.id, function (el) {
+      addImageTemplate(el, message.prefix, message.template);
     });
   });
 
