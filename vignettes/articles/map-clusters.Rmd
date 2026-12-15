@@ -248,7 +248,7 @@ base_map |>
 
 ### Cluster spiderfying
 
-Spiderfying handles viewing multiple pins in a cluster (pins in close proximity). When the map is zoomed in to the max zoom level and cluster that still appear will spiderfy when clicked on. This is so that the user is able to view all pins even if they appear in the same cluster.
+Spiderfying handles viewing multiple pins in a cluster (pins in close proximity). By default, clusters that still appear when the map is zoomed in to the max zoom level spiderfy when clicked on. With [`maxClickZoom`](#spiderfying-without-zooming-to-max-zoom) they can spiderfy at lower zoom levels. This is so that the user is able to view all pins even if they appear in the same cluster.
 
 There are two reasons why a cluster would need to spiderfy:
 
@@ -285,6 +285,67 @@ map(
   )
 ```
 
+### Spiderfying without zooming to max zoom
+
+By default a click on a cluster zooms in until the max zoom is reached, and only then spiderfies.
+Set `clusterOptions.maxClickZoom` to change this. A click zooms to the zoom level where the cluster
+splits up, but only if that is at or below `maxClickZoom`. Clusters that would only split further in
+spiderfy straight away, with no zooming. Pins at the same point never split, so they always
+spiderfy straight away.
+
+In this map `maxClickZoom` is 5. Click a cluster of pins that are close together and it spreads
+out at once. Click a cluster of pins that are further apart and the map zooms in to where it splits
+(never past zoom 5), and clicking a cluster that is still there then spiderfies it.
+
+```{r spiderfy-max-click-zoom, results='asis'}
+map(
+  center = c(181.62, -20.42),
+  zoom = 4,
+  clusterOptions = list(
+    maxClickZoom = 5
+  )
+) |>
+  add_symbol_layer(
+    id = "earthquakes",
+    source = quakes_data,
+    can_cluster = TRUE,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup"
+  )
+```
+
+With a `maxClickZoom` of 0, clusters never zoom, and every click on a cluster spiderfies it. This
+can be set for one layer only by passing it in the `clusterOptions` of that layer, which overrides
+the map's setting.
+
+```{r spiderfy-never-zoom, results='asis'}
+map(
+  center = c(181.62, -20.42),
+  zoom = 4
+) |>
+  add_symbol_layer(
+    id = "earthquakes",
+    source = quakes_data,
+    can_cluster = TRUE,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#E6550D"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup",
+    clusterOptions = list(
+      maxClickZoom = 0 # only this layer
+    )
+  )
+```
 ### Spiderfy with same coordinates
 
 When pins have the same coordinates they will **always appear in a cluster**, even if the layer has set `can_cluster` to false.
