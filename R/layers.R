@@ -311,7 +311,24 @@ add_line_layer <- function(
 #'
 #' This layer is typically used for icons or pins.
 #'
+#' Symbol layers always cluster pins that are at exactly the same point, so that they can be spread
+#' out by clicking on them. With clustering off, these groups are normally drawn as a numbered
+#' cluster circle. Use `stacked_options` to draw them as a single pin instead.
+#'
 #' @inheritParams add_layer
+#' @param stacked_options A list of options for the pin drawn for a group of pins at the same point
+#'   when clustering is off (`can_cluster = FALSE`), or `NULL` (the default) to draw the cluster
+#'   circle. Clicking the stacked pin spreads the pins out. Can also be set for all layers with
+#'   `map(clusterOptions = list(stackedOptions = ...))`. Options (all optional):
+#'  \itemize{
+#'    \item icon: The image ID of the stacked pin. Default is the layer's `icon-image`.
+#'    \item size: The `icon-size` of the stacked pin. Default is 0.65.
+#'    \item text: Text drawn beside the pin. Default is "*", `NULL` for none.
+#'    \item layout: A list of symbol layout properties for the text (e.g. `text-size`,
+#'      `text-anchor`, `text-offset`).
+#'    \item paint: A list of symbol paint properties for the text (e.g. `text-color`,
+#'      `text-halo-color`, `text-halo-width`).
+#'  }
 #' @return The updated map object with the symbol layer added.
 #' @export
 #'
@@ -341,21 +358,31 @@ add_symbol_layer <- function(
   can_cluster = FALSE,
   under_id = NULL,
   filter = NULL,
+  stacked_options = NULL,
   ...
 ) {
-  add_layer(
-    map = map,
-    type = "symbol",
-    id,
-    source,
-    paint,
-    layout,
-    popup_column,
-    hover_column,
-    can_cluster,
-    under_id,
-    filter,
-    ...
+  extra_args <- list(...)
+  if (!is.null(stacked_options)) {
+    extra_args$stackedOptions <- stacked_options
+  }
+  do.call(
+    add_layer,
+    c(
+      list(
+        map = map,
+        type = "symbol",
+        id = id,
+        source = source,
+        paint = paint,
+        layout = layout,
+        popup_column = popup_column,
+        hover_column = hover_column,
+        can_cluster = can_cluster,
+        under_id = under_id,
+        filter = filter
+      ),
+      extra_args
+    )
   )
 }
 

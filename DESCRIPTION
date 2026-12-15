@@ -41,6 +41,7 @@ Depends:
 Imports:
     base64enc,
     geojsonsf,
+    grDevices,
     htmlwidgets,
     jsonlite,
     sf,

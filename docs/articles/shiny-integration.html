@@ -454,10 +454,15 @@ ID (<code>input$&lt;mapId&gt;_feature_click</code>).</p>
 <span><span class="fu"><a href="https://rdrr.io/pkg/shiny/man/observe.html" class="external-link">observe</a></span><span class="op">(</span><span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="../reference/get_clicked_feature.html">get_clicked_feature</a></span><span class="op">(</span><span class="va">input</span><span class="op">$</span><span class="va">my_map_feature_click</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span><span class="op">)</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="map-view-status">Map view status<a class="anchor" aria-label="anchor" href="#map-view-status"></a>
-</h3>
+<p>The input is a list with <code>layerId</code>,
+<code>spiderfied</code>, <code>properties</code>, <code>geometry</code>
+and <code>time</code>. Clicking a pin that has been spread out from a
+cluster (spiderfied) also sets this input. <code>layerId</code> is the
+layer the pin belongs to, and
+<code>input$&lt;mapId&gt;_feature_click$spiderfied</code> is
+<code>TRUE</code> for these pins (and <code>FALSE</code> otherwise).
+<code>geometry</code> is then the spread-out position of the pin. ###
+Map view status</p>
 <p>Whenever the map view changes (zoom/bounds) a <em>bounds</em> /
 <em>zoom</em> event is fired. You can listen for this event using an
 observer in your Shiny app. Just append <code>_bounds</code> /
@@ -530,19 +535,35 @@ panning).</td>
 <td>Triggered when a shape is deleted from the map.</td>
 </tr>
 <tr class="even">
+<td>Draw state</td>
+<td><code>&lt;mapId&gt;_draw_state</code></td>
+<td>With a draw control, a list with <code>mode</code>
+(e.g. <code>"draw_polygon"</code>) and <code>state</code>
+(<code>"started"</code>, <code>"finished"</code> or
+<code>"cancelled"</code>). The class <code>toro-drawing</code> is on the
+map container while drawing, and Escape cancels drawing anywhere on the
+page.</td>
+</tr>
+<tr class="odd">
 <td>Layer selected</td>
 <td><code>&lt;mapId&gt;_layer_selected</code></td>
 <td>Triggered when a layer is selected from a control panel.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Animation control</td>
 <td><code>&lt;mapId&gt;_animation_control</code></td>
 <td>Triggered when an animation control is used.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Animation speed changed</td>
 <td><code>&lt;mapId&gt;_animation_speed_changed</code></td>
 <td>Triggered when the animation speed is changed.</td>
+</tr>
+<tr class="even">
+<td>Map image</td>
+<td><code>&lt;mapId&gt;_image</code></td>
+<td>A PNG data URL of what the map shows, after
+<code><a href="../reference/request_map_image.html">request_map_image()</a></code>.</td>
 </tr>
 </tbody>
 </table>

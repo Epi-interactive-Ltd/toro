@@ -53,6 +53,8 @@ reference:
       - set_source_data
       - add_feature_server_source
       - add_image
+      - add_image_template
+      - get_image_template_id
   - title: 'Adding layers'
     desc: 'Functions to add map layers'
     contents:
@@ -71,6 +73,8 @@ reference:
       - show_layer
       - hide_layer
       - toggle_clustering
+      - show_popup
+      - close_popups
       - toggle_lat_lng_grid
   - title: 'Layer styling'
     desc: 'Functions to update map layer styling'
@@ -97,6 +101,7 @@ reference:
     contents:
       - set_zoom
       - set_bounds
+      - get_bounds
   - title: 'Map interaction'
     desc: 'Functions to get information from map interaction'
     contents:
@@ -174,6 +179,7 @@ reference:
     desc: 'Additional functions'
     contents:
       - export_map_image
+      - request_map_image
       - save_map_html
       - check_chrome_available
 

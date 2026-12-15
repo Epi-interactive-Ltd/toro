@@ -1,7 +1,8 @@
 #' Get the sf data frame of a clicked feature from the map widget
 #'
-#' The click input is a list containing the `layerId`, `properties`, `geometry`, and
-#' `time`. Turn this into an `sf` object.
+#' The click input is a list containing the `layerId`, `spiderfied`, `properties`, `geometry`,
+#' and `time`. `spiderfied` is `TRUE` when the clicked pin was spread out from a cluster. Turn this
+#' into an `sf` object.
 #'
 #' To get the clicked feature, use `input$map_feature_click` in a Shiny app, where `map` is the
 #' ID of your map output. This input will contain a list representing the clicked feature whenever a

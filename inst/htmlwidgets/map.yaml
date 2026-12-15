@@ -25,6 +25,7 @@ dependencies:
       - controls/scale-control.js
       - source-utils.js
       - map-utils.js
+      - image-utils.js
       - control-utils.js
       - draw-controls.js
       - layer-utils.js

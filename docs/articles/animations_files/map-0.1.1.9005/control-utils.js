@@ -85,6 +85,7 @@ function addDrawControl(
   el.draw = draw;
   el.drawControlId = drawControlId;
   el.mapInstance.addControl(draw, position);
+  watchDrawState(el);
 
   // Pre-populate with any supplied features once the control is ready
   if (features) {

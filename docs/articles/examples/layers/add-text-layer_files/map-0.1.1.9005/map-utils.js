@@ -38,6 +38,36 @@ function updateShiny(id, value) {
 }
 
 /**
+ * Get an image of what the map shows.
+ *
+ * The map's WebGL canvas is cleared after each draw (`preserveDrawingBuffer` is off), so reading it
+ * later gives a blank image. Instead, this waits for the map to finish loading, asks for a repaint
+ * and reads the canvas in that `render` event, while the drawing is still there.
+ *
+ * @param {object} map A MapLibre map instance.
+ * @returns {Promise<string>} A PNG data URL of the map.
+ */
+function getMapCanvasImage(map) {
+  return new Promise((resolve, reject) => {
+    const capture = () => {
+      map.once('render', () => {
+        try {
+          resolve(map.getCanvas().toDataURL('image/png'));
+        } catch (error) {
+          reject(error);
+        }
+      });
+      map.triggerRepaint();
+    };
+    // 'idle' only fires when the map becomes idle, so don't wait for it if it already is
+    if (map.loaded()) {
+      capture();
+    } else {
+      map.once('idle', capture);
+    }
+  });
+}
+/**
  * Add an image (for pin icons) to the map source.
  *
  * @param {object} map A MapLibre map instance.
@@ -241,13 +271,16 @@ function getTileIds(tilesItem) {
  * @param {string} mapId ID of the map to set the Shiny feature click for
  * @param {string} layerId ID of the layer that was clicked
  * @param {object} feature The clicked feature object
+ * @param {boolean} [spiderfied=false] Whether the feature is a pin that was spread out from a cluster.
+ *   In that case the geometry is the spread out position.
  * @returns {void}
  */
-function setShinyClickedFeature(mapId, layerId, feature) {
+function setShinyClickedFeature(mapId, layerId, feature, spiderfied = false) {
   if (!mapId || !layerId || !feature) return;
   // Trigger a Shiny input event with the clicked feature's properties
   updateShiny(`${mapId}_feature_click`, {
     layerId: layerId,
+    spiderfied: spiderfied,
     properties: feature.properties,
     geometry: feature.geometry,
     time: new Date().toISOString(), // For multiple clicks on the same feature

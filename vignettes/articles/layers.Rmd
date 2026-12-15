@@ -279,6 +279,52 @@ map <- map |>
 map
 ```
 
+### Pins of any colour
+
+Making one image per colour in advance is not needed. Every map has a default pin (the image template
+`"toro-pin"`), and `get_image_template_id()` gives the image ID of that pin in any colour. The map
+draws the pin in that colour the first time a layer asks for it. Use `add_image_template()` to add
+your own shape. The IDs can be used anywhere
+an image ID is expected, such as in `get_column_group()`, `get_column_steps()` or `case` rules.
+
+```{r image-template, results='asis'}
+# One colour per quantile of the number of cycle hires, no image files needed
+pin_colours <- c("#C6DBEF", "#9ECAE1", "#6BAED6", "#3182BD", "#08519C", "#FDAE6B")
+
+toro::map(center = c(-0.1, 51.5), zoom = 9) |>
+  add_symbol_layer(
+    id = "centroid_template_pins",
+    source = borough_centroids,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_column_steps(
+          "cycle_hires",
+          breaks = borough_centroids$cycle_hires |> quantile(),
+          values = get_image_template_id(fill = pin_colours)
+        ),
+        icon_size = 0.5
+      )
+    )
+  )
+```
+
+```{r image-template-custom, eval=FALSE}
+# Add your own shape (an SVG path, or svg_file = "www/img/pin.svg") with a prefix of its own.
+# Using the prefix "toro-pin" replaces the default pin.
+map() |>
+  add_image_template(
+    prefix = "flag",
+    svg_path = "M0 0H20V12H4V30H0Z",
+    width = 20,
+    height = 30,
+    scale = 2, # drawn at 2x, shown at icon_size 0.5
+    stroke = "#162F3F",
+    fill_rule = "evenodd"
+  )
+
+get_image_template_id("flag", fill = "#3182BD") # "flag:#3182BD/#162F3F"
+```
 
 ## Adding line layers
 
