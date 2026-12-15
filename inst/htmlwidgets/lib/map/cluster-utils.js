@@ -85,12 +85,24 @@ function getSpiderfyOptions(spiderfyOptions) {
  * @param {string} popupColumn Optional popup column for spiderfy pins.
  * @param {boolean} canCluster Optional flag to enable or disable clustering for the layer.
  * @param {object} clusterOptions Optional cluster options to configure clustering behavior.
+ * @param {object} stackedOptions Optional options for the pin drawn for a group of pins at the same
+ *   point when clustering is off. Without them (and without global `stackedOptions`) the cluster
+ *   circles are used.
  * @returns {void}
  *
  * @see {@link addClusterSpiderfying}
+ * @see {@link addStackedLayer}
  * @see {@link toggleLayerClustering}
  */
-function addClusterLayer(el, layerId, sourceId, popupColumn, canCluster, clusterOptions) {
+function addClusterLayer(
+  el,
+  layerId,
+  sourceId,
+  popupColumn,
+  canCluster,
+  clusterOptions,
+  stackedOptions,
+) {
   el.mapInstance.addLayer(
     {
       id: `${layerId}-clusters`,
@@ -130,9 +142,89 @@ function addClusterLayer(el, layerId, sourceId, popupColumn, canCluster, cluster
   el.ourLayers.push(`${layerId}-cluster-count`);
   el.ourLayers.push(`${layerId}-clusters`);
 
+  stackedOptions =
+    stackedOptions ?? clusterOptions?.stackedOptions ?? el.clusterOptions?.stackedOptions;
+  if (stackedOptions && el.mapInstance.getLayer(layerId)?.type === 'symbol') {
+    addStackedLayer(el, layerId, sourceId, stackedOptions);
+  }
+
   addClusterSpiderfying(el, layerId, sourceId, popupColumn, clusterOptions);
   toggleLayerClustering(el.mapInstance, layerId, canCluster);
-  addLayerCursor(el.mapInstance, [layerId, `${layerId}-clusters`, `${layerId}-cluster-count`]);
+  addLayerCursor(el.mapInstance, [
+    layerId,
+    `${layerId}-clusters`,
+    `${layerId}-cluster-count`,
+    ...(el.mapInstance.getLayer(`${layerId}-stacked`) ? [`${layerId}-stacked`] : []),
+  ]);
+}
+
+const DEFAULT_STACKED_OPTIONS = {
+  size: 0.65,
+  text: '*',
+  layout: {
+    'text-font': ['Open Sans Regular'],
+    'text-size': 20,
+    'text-anchor': 'left',
+    'text-offset': [0.7, -0.6],
+  },
+  paint: {
+    'text-color': '#000000',
+    'text-halo-color': '#FFFFFF',
+    'text-halo-width': 1.5,
+  },
+};
+
+/**
+ * Add a symbol layer that draws a group of pins at the same point as a single pin, for use when
+ * clustering is off. It is on the same source as the pins layer and shows the clusters, so it is
+ * clicked like a cluster (and spreads the pins out).
+ *
+ * @param {object} el HTML widget element containing the map instance.
+ * @param {string} layerId ID of the pins layer.
+ * @param {string} sourceId ID of the source that contains the cluster data.
+ * @param {object} stackedOptions Options for the stacked pin.
+ * @param {string} [stackedOptions.icon] Image ID of the stacked pin. Defaults to the pins layer's
+ *   `icon-image`.
+ * @param {number} [stackedOptions.size=0.65] `icon-size` of the stacked pin.
+ * @param {string} [stackedOptions.text='*'] Text beside the pin, `null` for none.
+ * @param {object} [stackedOptions.layout] Extra layout properties of the symbol layer.
+ * @param {object} [stackedOptions.paint] Extra paint properties of the symbol layer.
+ * @returns {void}
+ */
+function addStackedLayer(el, layerId, sourceId, stackedOptions) {
+  const map = el.mapInstance;
+  const options = { ...DEFAULT_STACKED_OPTIONS };
+  for (const [key, value] of Object.entries(stackedOptions)) {
+    if (value === undefined) continue;
+    if (key === 'layout' || key === 'paint') {
+      options[key] = { ...DEFAULT_STACKED_OPTIONS[key], ...value };
+    } else {
+      options[key] = value;
+    }
+  }
+  const icon = options.icon ?? map.getLayoutProperty(layerId, 'icon-image');
+  const iconAnchor = map.getLayoutProperty(layerId, 'icon-anchor');
+
+  map.addLayer(
+    {
+      id: `${layerId}-stacked`,
+      type: 'symbol',
+      source: sourceId,
+      filter: ['has', 'point_count'],
+      layout: {
+        ...options.layout,
+        'icon-image': icon,
+        'icon-size': options.size,
+        'icon-allow-overlap': true,
+        'text-allow-overlap': true,
+        ...(iconAnchor ? { 'icon-anchor': iconAnchor } : {}),
+        ...(options.text ? { 'text-field': options.text } : {}),
+      },
+      paint: options.paint,
+    },
+    layerId,
+  );
+  el.ourLayers.push(`${layerId}-stacked`);
 }
 
 /**
@@ -150,11 +242,14 @@ function addClusterLayer(el, layerId, sourceId, popupColumn, canCluster, cluster
  */
 function addClusterSpiderfying(el, layerId, sourceId, popupColumn, clusterOptions) {
   // Close the spiderfy when clicking outside of the spiderfy layers.
+  const stackedLayerId = `${layerId}-stacked`;
+  const clusterClickLayers = [`${layerId}-clusters`];
+  if (el.mapInstance.getLayer(stackedLayerId)) clusterClickLayers.push(stackedLayerId);
   const spiderfyLayers = [
     'spiderfy-lines',
     'spiderfy-pins',
     `${layerId}-cluster-count`,
-    `${layerId}-clusters`,
+    ...clusterClickLayers,
     layerId,
   ];
   el.mapInstance.on('click', async (e) => {
@@ -166,7 +261,7 @@ function addClusterSpiderfying(el, layerId, sourceId, popupColumn, clusterOption
       closeSpiderfy(el);
     }
   });
-  el.mapInstance.on('click', `${layerId}-clusters`, (e) => {
+  el.mapInstance.on('click', clusterClickLayers, (e) => {
     onClusterClick(e, el, layerId, sourceId, clusterOptions || {});
   });
 
@@ -530,8 +625,9 @@ async function onClusterClick(e, el, layerId, sourceId, clusterOptions) {
   const spiderfyOptions = clusterOptions.spiderfyOptions || {};
 
   // Get the cluster that was clicked
+  const stackedLayerId = `${layerId}-stacked`;
   const features = map.queryRenderedFeatures(e.point, {
-    layers: [`${layerId}-clusters`],
+    layers: [`${layerId}-clusters`, ...(map.getLayer(stackedLayerId) ? [stackedLayerId] : [])],
   });
   if (features.length === 0) return;
   const clusterId = features[0].properties.cluster_id;
@@ -541,6 +637,12 @@ async function onClusterClick(e, el, layerId, sourceId, clusterOptions) {
   const wasOpen = el.openClusterId === clusterId;
   closeSpiderfy(el); // Close any open cluster before opening a new one
   if (wasOpen) return; // Click was to close spiderfy
+
+  // A stacked pin only stands for pins at the same point, so there is nothing to zoom into
+  if (features[0].layer.id === stackedLayerId) {
+    await spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, clusterOptions);
+    return;
+  }
 
   const source = map.getSource(sourceId);
   const maxClickZoom = getClusterOption(el, clusterOptions, 'maxClickZoom');
@@ -640,9 +742,15 @@ function toggleLayerClustering(map, layerId, enable) {
     } else {
       addFilterToLayer(map, layerId, null); // Remove filter to show all points
     }
-    const visibility = haveClustering ? 'visible' : 'none';
+    // With clustering off, a stacked pin (if the layer has one) replaces the cluster circles
+    const hasStacked = !!map.getLayer(`${layerId}-stacked`);
+    const showStacked = hasStacked && !enable;
+    const visibility = haveClustering && !showStacked ? 'visible' : 'none';
     map.setLayoutProperty(`${layerId}-clusters`, 'visibility', visibility);
     map.setLayoutProperty(`${layerId}-cluster-count`, 'visibility', visibility);
+    if (hasStacked) {
+      map.setLayoutProperty(`${layerId}-stacked`, 'visibility', showStacked ? 'visible' : 'none');
+    }
   }
 }
 

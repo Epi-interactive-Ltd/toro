@@ -466,3 +466,32 @@ map(
 Like the other cluster options, it can be set in `map()` for all layers, or when adding a layer to
 override it for that layer. When `maxClickZoom` is `NULL` (the default) the behaviour described in
 [Cluster zoom on click](#cluster-zoom-on-click) applies.
+
+### Stacked pins when clustering is off
+
+Pins at exactly the same point always form a cluster, so that they can be spread out. When a symbol
+layer has clustering off these groups are drawn as numbered cluster circles, which looks like
+clustering is on. Set `stacked_options` in `add_symbol_layer()` to draw a group as one pin
+(larger, with an asterisk by default) instead. Clicking it spreads the pins out. With clustering on
+the normal clusters are shown, and toggling clustering switches between the two.
+
+```{r stacked-pins, eval=FALSE}
+map(
+  imageSources = list(list(id = "stacked_pin", url = "path/to/stacked-pin.png"))
+) |>
+  add_symbol_layer(
+    id = "duplicated_pins",
+    source = duplicated_data,
+    can_cluster = FALSE,
+    stacked_options = list(
+      icon = "stacked_pin", # image ID, defaults to the layer's icon-image
+      size = 0.65, # icon-size, pins are usually 0.5
+      text = "*", # text beside the pin, NULL for none
+      layout = list(`text-size` = 20, `text-anchor` = "left", `text-offset` = c(0.7, -0.6)),
+      paint = list(`text-color` = "#000000", `text-halo-color` = "#FFFFFF", `text-halo-width` = 1.5)
+    )
+  )
+```
+
+To use the same options for every layer, set `clusterOptions = list(stackedOptions = ...)` in
+`map()`.

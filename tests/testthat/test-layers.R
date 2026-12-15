@@ -132,3 +132,14 @@ test_that("toggle_clustering toggles clustering on layer", {
 
   expect_s3_class(result, "mapProxy")
 })
+
+test_that("add_symbol_layer passes stacked_options to the layer", {
+  skip_if_not_installed("sf")
+  stacked <- list(icon = "stacked_pin", size = 0.65, text = "*")
+  result <- add_symbol_layer(map(), id = "pins", source = mock_sf, stacked_options = stacked)
+  expect_identical(result$x$layers[[1]]$stackedOptions, stacked)
+  expect_identical(result$x$layers[[1]]$type, "symbol")
+
+  result <- add_symbol_layer(map(), id = "pins", source = mock_sf)
+  expect_null(result$x$layers[[1]]$stackedOptions)
+})

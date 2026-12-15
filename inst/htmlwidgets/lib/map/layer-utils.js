@@ -167,6 +167,7 @@ function addLayerToMap(el, layer) {
       layer.popupColumn,
       layer.canCluster,
       layer.clusterOptions,
+      layer.stackedOptions,
     );
   }
 
