@@ -399,6 +399,10 @@ observe({
 })
 ```
 
+The input is a list with `layerId`, `spiderfied`, `properties`, `geometry` and `time`.
+Clicking a pin that has been spread out from a cluster (spiderfied) also sets this input.
+`layerId` is the layer the pin belongs to, and `input$<mapId>_feature_click$spiderfied` is `TRUE`
+for these pins (and `FALSE` otherwise). `geometry` is then the spread-out position of the pin.
 ### Map view status
 
 Whenever the map view changes (zoom/bounds) a _bounds_ / _zoom_ event is fired. You can listen for this event using an observer in your Shiny app. Just append `_bounds` / `_zoom` to the map ID to get the input ID (`input$<mapId>_bounds` / `input$<mapId>_zoom`).

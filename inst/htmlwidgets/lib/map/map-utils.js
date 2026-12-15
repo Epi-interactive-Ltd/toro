@@ -241,13 +241,16 @@ function getTileIds(tilesItem) {
  * @param {string} mapId ID of the map to set the Shiny feature click for
  * @param {string} layerId ID of the layer that was clicked
  * @param {object} feature The clicked feature object
+ * @param {boolean} [spiderfied=false] Whether the feature is a pin that was spread out from a cluster.
+ *   In that case the geometry is the spread out position.
  * @returns {void}
  */
-function setShinyClickedFeature(mapId, layerId, feature) {
+function setShinyClickedFeature(mapId, layerId, feature, spiderfied = false) {
   if (!mapId || !layerId || !feature) return;
   // Trigger a Shiny input event with the clicked feature's properties
   updateShiny(`${mapId}_feature_click`, {
     layerId: layerId,
+    spiderfied: spiderfied,
     properties: feature.properties,
     geometry: feature.geometry,
     time: new Date().toISOString(), // For multiple clicks on the same feature

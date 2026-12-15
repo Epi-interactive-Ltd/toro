@@ -13,8 +13,9 @@ get_clicked_feature(clicked_feature_input)
 A \code{sf} object representing the clicked feature, or \code{NULL}.
 }
 \description{
-The click input is a list containing the \code{layerId}, \code{properties}, \code{geometry}, and
-\code{time}. Turn this into an \code{sf} object.
+The click input is a list containing the \code{layerId}, \code{spiderfied}, \code{properties}, \code{geometry},
+and \code{time}. \code{spiderfied} is \code{TRUE} when the clicked pin was spread out from a cluster. Turn this
+into an \code{sf} object.
 }
 \details{
 To get the clicked feature, use \code{input$map_feature_click} in a Shiny app, where \code{map} is the

@@ -214,6 +214,14 @@ function addSpiderfyingLayers(el) {
     type: 'symbol',
     source: 'spiderfy-pins-source',
   });
+
+  // Report clicks on spread pins to Shiny as a click on the layer they came from.
+  // This is done once here (not per layer), as the spiderfy pins layer is shared by all layers.
+  if (HTMLWidgets.shinyMode) {
+    el.mapInstance.on('click', 'spiderfy-pins', (e) => {
+      setShinyClickedFeature(el.id, el.spiderfyLayerId || 'spiderfy-pins', e.features[0], true);
+    });
+  }
 }
 
 const DEFAULT_SPIDERFY_LAYOUT_OPTIONS = {
@@ -466,6 +474,7 @@ async function spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, 
     spiderfyOptions.maxSpiderfyPins || el.clusterOptions.spiderfyOptions?.maxSpiderfyPins;
 
   el.openClusterId = clusterId; // Store the currently open cluster ID
+  el.spiderfyLayerId = layerId; // The layer the spread pins came from
 
   // Get all features that are in the cluster
   const clusterFeatures = await el.mapInstance
@@ -659,4 +668,5 @@ function closeSpiderfy(el) {
     features: [],
   });
   el.openClusterId = null;
+  el.spiderfyLayerId = null;
 }
