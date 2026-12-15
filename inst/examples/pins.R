@@ -24,6 +24,8 @@ ui <- fluidPage(
 server <- function(input, output, session) {
   output$map <- renderMap({
     map(
+      center = c(180, -21),
+      zoom = 4,
       touchTapRadius = 20,
       clusterOptions = list(maxClickZoom = 12)
     ) |>

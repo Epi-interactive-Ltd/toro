@@ -291,7 +291,7 @@ an image ID is expected, such as in `get_column_group()`, `get_column_steps()` o
 # One colour per quantile of the number of cycle hires, no image files needed
 pin_colours <- c("#C6DBEF", "#9ECAE1", "#6BAED6", "#3182BD", "#08519C", "#FDAE6B")
 
-toro::map() |>
+toro::map(center = c(-0.1, 51.5), zoom = 9) |>
   add_symbol_layer(
     id = "centroid_template_pins",
     source = borough_centroids,

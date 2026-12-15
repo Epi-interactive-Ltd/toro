@@ -56,7 +56,7 @@ nearest pin opens, and stays open when the map starts to move as the tap ends. A
 nearby closes popups. By default (`NULL`) a tap has to hit the pin.
 
 ```{r touch-tap, results='asis'}
-map(touchTapRadius = 20) |>
+map(center = c(174.8, -41.3), zoom = 11, touchTapRadius = 20) |>
   add_symbol_layer(
     id = "touch-pins",
     source = sf::st_as_sf(

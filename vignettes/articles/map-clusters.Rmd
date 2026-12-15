@@ -489,6 +489,8 @@ again closes it.
 
 ```{r max-click-zoom, results='asis'}
 map(
+  center = c(181.62, -20.42),
+  zoom = 4,
   clusterOptions = list(
     maxClickZoom = 12
   )
@@ -522,7 +524,7 @@ clustering is on. Set `stacked_options` in `add_symbol_layer()` to draw a group 
 the normal clusters are shown, and toggling clustering switches between the two.
 
 ```{r stacked-pins, results='asis'}
-map() |>
+map(center = c(181.62, -20.42), zoom = 4) |>
   add_symbol_layer(
     id = "duplicated_pins",
     source = duplicated_data,
