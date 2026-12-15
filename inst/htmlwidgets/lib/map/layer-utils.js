@@ -671,9 +671,7 @@ function addLayerPopup(map, layerId, popupColumn) {
     // Ensure that if the map is zoomed out such that multiple
     // copies of the feature are visible, the popup appears
     // over the copy being pointed to.
-    while (Math.abs(e.lngLat.lng - coordinates[0]) > 180) {
-      coordinates[0] += e.lngLat.lng > coordinates[0] ? 360 : -360;
-    }
+    coordinates[0] = getNearestWorldLng(e.lngLat.lng, coordinates[0]);
 
     const popup = new maplibregl.Popup({ className: 'popup-overlay' })
       .setLngLat(coordinates)
@@ -685,6 +683,41 @@ function addLayerPopup(map, layerId, popupColumn) {
   addLayerCursor(map, [layerId]);
 }
 
+/**
+ * Move a longitude to the copy of the world that is nearest a reference longitude.
+ * Needed when the map is zoomed out so that several copies of the world are visible.
+ *
+ * @param {number} referenceLng The longitude to be nearest to (e.g. the map centre or a click).
+ * @param {number} lng The longitude to move.
+ * @returns {number} The longitude `lng` (plus or minus a multiple of 360) nearest `referenceLng`.
+ */
+function getNearestWorldLng(referenceLng, lng) {
+  while (Math.abs(referenceLng - lng) > 180) {
+    lng += referenceLng > lng ? 360 : -360;
+  }
+  return lng;
+}
+
+/**
+ * Show a popup at a point on the map, replacing any open popup.
+ * The popup is stored in `map._popup`, so it is closed in the same ways as layer popups (when the
+ * map moves or zooms, a layer is toggled, or a spiderfy closes).
+ *
+ * @param {object} map MapLibre map instance.
+ * @param {number} lng Longitude of the popup.
+ * @param {number} lat Latitude of the popup.
+ * @param {string} html HTML content of the popup.
+ * @param {string} [className='popup-overlay'] CSS class of the popup.
+ * @returns {void}
+ *
+ * @see {@link closeAllPopups}
+ */
+function showPopup(map, lng, lat, html, className = 'popup-overlay') {
+  closeAllPopups(map);
+  // If the map shows several copies of the world, use the one nearest the centre
+  lng = getNearestWorldLng(map.getCenter().lng, lng);
+  map._popup = new maplibregl.Popup({ className }).setLngLat([lng, lat]).setHTML(html).addTo(map);
+}
 /**
  * Add a hover to a specific layer in a MapLibre map.
  *

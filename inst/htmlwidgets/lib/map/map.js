@@ -1112,6 +1112,17 @@ if (HTMLWidgets.shinyMode) {
     });
   });
 
+  Shiny.addCustomMessageHandler('showPopup', function (message) {
+    withMapInstance(message.id, function (el) {
+      showPopup(el.mapInstance, message.lng, message.lat, message.html, message.className);
+    });
+  });
+
+  Shiny.addCustomMessageHandler('closePopups', function (message) {
+    withMapInstance(message.id, function (el) {
+      closeAllPopups(el.mapInstance);
+    });
+  });
   Shiny.addCustomMessageHandler('addMapSource', function (message) {
     withMapInstance(message.id, function (el) {
       addDataSourceToMap(el.mapInstance, message.sourceId, message.sourceOptions);

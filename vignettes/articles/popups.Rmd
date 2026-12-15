@@ -28,3 +28,22 @@ map() |>
     popup_column = "popup"
   )
 ```
+
+## Showing a popup from the server
+
+Popup content does not have to be in the layer's data. In a Shiny app you can fetch it when a pin
+is clicked (for example from an API, to keep the map data small) and show it with `show_popup()`.
+Any open popup is replaced, and the popup closes in the same ways as the popups above. Use
+`close_popups()` to close it from the server.
+
+```{r server-popup, eval=FALSE}
+observe({
+  clicked <- get_clicked_feature(input$map_feature_click)
+  html <- fetch_popup_html(clicked$id) # your own function
+  coords <- sf::st_coordinates(clicked)
+
+  mapProxy("map") |>
+    show_popup(lng = coords[1], lat = coords[2], html = html)
+}) |>
+  bindEvent(input$map_feature_click)
+```

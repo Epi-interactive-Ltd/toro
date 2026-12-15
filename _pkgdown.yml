@@ -73,6 +73,8 @@ reference:
       - show_layer
       - hide_layer
       - toggle_clustering
+      - show_popup
+      - close_popups
       - toggle_lat_lng_grid
   - title: 'Layer styling'
     desc: 'Functions to update map layer styling'
