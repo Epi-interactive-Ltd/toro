@@ -117,6 +117,7 @@ reference:
     contents:
       - add_draw_control
       - remove_draw_control
+      - toggle_draw_control
       - add_drawn_shape
       - delete_drawn_shape
       - update_drawn_shape

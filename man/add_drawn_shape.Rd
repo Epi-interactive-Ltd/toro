@@ -11,12 +11,21 @@ add_drawn_shape(proxy, new_geometry, draw_control_id = "draw_control")
 
 \item{new_geometry}{The geometry for the new shape, provided as an \code{sf}
 object, GeoJSON string, or list that can be converted to GeoJSON.}
+
+\item{draw_control_id}{The ID of the draw control to add the shape to. Default is
+\code{"draw_control"}.}
 }
 \value{
 The map proxy object for chaining.
 }
 \description{
-Add a shape to the map as a drawn shape object
+Terra draw only handles single part POLYGON, LINESTRING and POINT shapes. Multi-part geometries
+(MULTIPOLYGON and MULTILINESTRING) are converted with a warning, keeping only the largest
+polygon or longest line of each. Coordinates are rounded to 9 decimal places.
+}
+\details{
+The shape gets a new ID. The \code{id} it is added with (if any) is kept in its \code{toro_id} property.
+If a shape can't be added, the reason is in \verb{input$<mapId>_added_shape}.
 }
 \examples{
 library(shiny)
@@ -118,6 +127,7 @@ server <- function(input, output, session) {
   observe({
     req(input$map_loaded)
     req(input$map_all_drawn_shapes)
+    req(input$drawn_shapes)
 
     mapProxy("map") |>
       delete_drawn_shape(input$drawn_shapes)
@@ -145,7 +155,7 @@ server <- function(input, output, session) {
   # Observe clicks on a feature
   observe({
     req(input$map_feature_click)
-    print(get_drawn_shape(input$map_feature_click))
+    print(get_clicked_feature(input$map_feature_click))
   }) |>
     bindEvent(input$map_feature_click)
 

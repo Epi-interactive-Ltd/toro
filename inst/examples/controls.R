@@ -73,7 +73,7 @@ server <- function(input, output, session) {
 
     for (control in all_controls) {
       if (control == "draw_control") {
-        toggle_draw_control(proxy, control, show = control %in% input$controls)
+        toggle_draw_control(proxy, show = control %in% input$controls, id = control)
       } else {
         toggle_control(proxy, control, show = control %in% input$controls)
       }

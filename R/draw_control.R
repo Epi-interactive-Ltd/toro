@@ -1,30 +1,59 @@
 #' Add a draw control to the map
 #'
-#' The draw control allows users to draw shapes (polygons, lines, points) on the map.
-#' The drawn shapes can be styled and managed through the control options.
-#' Information about the drawn shapes can be retrieved in Shiny using the
-#' `input$map_shape_created` (where `map` is the ID of the map) reactive value.
+#' The draw control allows users to draw shapes (polygons, lines, points, circles and freehand
+#' shapes) on the map, using [Terra Draw](https://terradraw.io/). Drawn shapes are static: once
+#' finished they can be clicked and deleted (with the `"delete"` mode) but not edited.
+#'
+#' In Shiny, the control reports to these inputs (where `map` is the ID of the map):
+#'  \itemize{
+#'    \item `input$map_shape_created`: A GeoJSON string of a shape when it is finished. Use
+#'      [get_drawn_shape()] to convert it to an `sf` object.
+#'    \item `input$map_all_drawn_shapes`: A GeoJSON string of all shapes, when a shape is created,
+#'      added, updated or deleted. Use [get_drawn_shape()] to convert it to an `sf` object.
+#'    \item `input$map_shape_deleted`: The ID of a shape deleted with the `"delete"` mode.
+#'    \item `input$map_feature_click`: The clicked shape, as for clicks on layers. Use
+#'      [get_clicked_feature()]. `layerId` is the ID of the draw control, and the shape's ID is in
+#'      `properties$id`.
+#'    \item `input$map_draw_state`: A list with `mode` (`"polygon"`, `"line"`, `"point"`,
+#'      `"circle"` or `"freehand"`) and `state` (`"started"`, `"finished"` or `"cancelled"`), as a
+#'      shape starts to be drawn, is finished, or drawing stops without a shape (e.g. another mode
+#'      was chosen or Escape was pressed). The map has the class `toro-drawing` while drawing, and
+#'      Escape cancels drawing wherever focus is on the page.
+#'    \item `input$map_added_shape`: Only when [add_drawn_shape()] could not add a shape, with the
+#'      reason.
+#'  }
+#'
+#' Shapes get an ID when they are created. Shapes added with [add_drawn_shape()] also get a new
+#' ID, and the `id` they were added with is kept in their `toro_id` property.
 #'
 #' For a more in-depth example see the
 #' [Draw control](https://epi-interactive-ltd.github.io/toro/articles/examples/controls/draw-control.html)
 #' article.
 #'
 #' @param map The map or map proxy object.
-#' @param id The ID for the draw control.
+#' @param id The ID for the draw control. Default is `"draw_control"`. Adding a control with an ID
+#'    that is already used replaces that control.
 #' @param position The position of the draw control on the map. Default is `"top-right"`.
 #'    Options are "top-left", "top-right", "bottom-left", "bottom-right".
 #' @param modes A vector of modes to enable in the draw control. Default is `c("polygon")`.
 #'    Options include "polygon", "delete", "line", "circle", "freehand", and "point".
-#' @param active_colour The colour for the drawn shapes. Default is `"#04AAC1"`.
-#' @param inactive_colour The colour for the inactive shapes. Default is `"#04AAC1"`.
-#' @param mode_labels A named list of labels for each mode.
-#'    For example, `list(polygon = "Draw Polygon", delete = "Delete Shape")`.
+#'    With "delete", clicking a shape removes it.
+#' @param active_colour The colour of the shape that is selected (clicked). Default is
+#'    `"#04AAC1"`.
+#' @param inactive_colour The colour for the other shapes. Default is `"#04AAC1"`.
+#' @param mode_labels A named list of labels (which can be HTML) for each mode.
+#'    For example, `list(polygon = "Draw Polygon", delete = "Delete Shape")`. Modes without a label
+#'    use their name.
 #' @param features Optional. An `sf` object or GeoJSON string of pre-drawn shapes to
-#'    populate the draw control with on initialisation.
+#'    populate the draw control with on initialisation. Multi-part geometries are converted
+#'    to single parts (see [add_drawn_shape()]).
+#' @param config A list of extra options. `direction` is `"v"` (the default, buttons in a column)
+#'    or `"h"` (buttons in a row).
 #' @return The map or map proxy object for chaining.
 #' @export
 #'
-#' @seealso [get_drawn_shape()] to retrieve the drawn shape as an `sf` object in Shiny.
+#' @seealso [get_drawn_shape()] to retrieve the drawn shape as an `sf` object in Shiny,
+#'   [remove_draw_control()], [toggle_draw_control()].
 #'
 #' @example inst/examples/draw-control.R
 add_draw_control <- function(
@@ -41,13 +70,6 @@ add_draw_control <- function(
   # Convert sf or GeoJSON string to a plain list for JSON serialisation
   if (!is.null(features)) {
     features <- .normalise_draw_geometry(features)
-
-    if (inherits(features, "sf") || inherits(features, "sfc")) {
-      features <- geojsonsf::sf_geojson(features, atomise = FALSE)
-    }
-    if (is.character(features)) {
-      features <- jsonlite::fromJSON(features, simplifyVector = FALSE)
-    }
   }
 
   default_config <- list(
@@ -81,11 +103,10 @@ add_draw_control <- function(
   }
   map
 }
-
 #' Remove the draw control from the map
 #'
 #' @param proxy The map proxy object created by `mapProxy()`.
-#' @param id Optional ID of the draw control to remove. Default is `"draw_control"`.
+#' @param id The ID of the draw control to remove. Default is `"draw_control"`.
 #' @return The map proxy object for chaining.
 #' @export
 #'
@@ -102,9 +123,11 @@ remove_draw_control <- function(proxy, id = "draw_control") {
 
 #' Toggle the visibility of the draw control on a map
 #'
+#' Hiding the control also hides the shapes drawn with it, and showing it again brings them back.
+#'
 #' @param proxy The map proxy object created by `mapProxy()`.
 #' @param show Logical indicating whether to show or hide the control. Default is `TRUE`.
-#' @param id Optional ID of the draw control to remove. Default is `"draw_control"`.
+#' @param id The ID of the draw control to show or hide. Default is `"draw_control"`.
 #' @return The map proxy object for chaining.
 #' @export
 #'
@@ -121,10 +144,13 @@ toggle_draw_control <- function(proxy, show = TRUE, id = "draw_control") {
 
 #' Delete a drawn shape from the map
 #'
-#' The ID of the shape is provided by the draw control when a shape is created.
+#' The ID of the shape is provided by the draw control when a shape is created (in the `id` of the
+#' sf object from [get_drawn_shape()]).
 #'
 #' @param proxy The map proxy object created by `mapProxy()`.
 #' @param shape_id The ID of the shape to delete.
+#' @param draw_control_id The ID of the draw control the shape belongs to. Default is
+#'   `"draw_control"`.
 #' @return The map proxy object for chaining.
 #' @export
 #'
@@ -140,9 +166,12 @@ delete_drawn_shape <- function(proxy, shape_id, draw_control_id = "draw_control"
 #' Update the geometry of an existing drawn shape on the map
 #'
 #' @param proxy The map proxy object created by `mapProxy()`.
-#' @param shape_id The ID of the shape to update.
+#' @param shape_id The ID of the shape to update, as provided by the draw control.
 #' @param new_geometry The new geometry for the shape, provided as an `sf`
-#' object, GeoJSON string, or list that can be converted to GeoJSON.
+#' object, GeoJSON string, or list that can be converted to GeoJSON. Its properties replace the
+#' properties of the shape.
+#' @param draw_control_id The ID of the draw control the shape belongs to. Default is
+#'   `"draw_control"`.
 #' @return The map proxy object for chaining.
 #' @export
 #'
@@ -159,9 +188,18 @@ update_drawn_shape <- function(proxy, shape_id, new_geometry, draw_control_id = 
 
 #' Add a shape to the map as a drawn shape object
 #'
+#' Terra draw only handles single part POLYGON, LINESTRING and POINT shapes. Multi-part geometries
+#' (MULTIPOLYGON and MULTILINESTRING) are converted with a warning, keeping only the largest
+#' polygon or longest line of each. Coordinates are rounded to 9 decimal places.
+#'
+#' The shape gets a new ID. The `id` it is added with (if any) is kept in its `toro_id` property.
+#' If a shape can't be added, the reason is in `input$<mapId>_added_shape`.
+#'
 #' @param proxy The map proxy object created by `mapProxy()`.
 #' @param new_geometry The geometry for the new shape, provided as an `sf`
 #' object, GeoJSON string, or list that can be converted to GeoJSON.
+#' @param draw_control_id The ID of the draw control to add the shape to. Default is
+#'   `"draw_control"`.
 #' @return The map proxy object for chaining.
 #' @export
 #'
@@ -244,72 +282,61 @@ add_drawn_shape <- function(proxy, new_geometry, draw_control_id = "draw_control
   stop("new_geometry must be a GeoJSON Feature or FeatureCollection")
 }
 
+#' Convert multi-part geometries to the single-part geometries that terra draw can handle
+#'
+#' Terra draw only accepts POLYGON, LINESTRING and POINT features. A MULTIPOLYGON or
+#' MULTILINESTRING row is split into its parts and only the largest (by area) or longest (by
+#' length) part is kept, with a warning. Anything that is not an `sf` object (e.g. GeoJSON) is
+#' returned as it is.
+#'
+#' @param geometry An `sf` object, or something else to return unchanged.
+#' @return The geometry with multi-part rows converted.
+#' @keywords internal
+#' @noRd
 .fix_feature <- function(geometry) {
+  if (!inherits(geometry, c("sf", "sfc"))) {
+    return(geometry)
+  }
+  if (inherits(geometry, "sfc")) {
+    geometry <- sf::st_sf(geometry = geometry)
+  }
   if (nrow(geometry) == 0) {
     return(geometry)
   }
+
   features <- lapply(seq_len(nrow(geometry)), function(i) {
     geom <- geometry[i, ]
-    geom_type <- sf::st_geometry_type(geom)
+    geom_type <- as.character(sf::st_geometry_type(geom))
 
-    if (geom_type %in% c("MULTIPOLYGON", "MULTILINESTRING")) {
-      converting_to <- ""
-      extra_message <- ""
-      # Remove all other columns to get rid of a warning about attribution duplication
-      info <- sf::st_drop_geometry(geom)
-      # Need to convert it to a polygon for terra draw to be able to handle it
-      geom <- geom |>
-        dplyr::select(geometry)
+    if (!geom_type %in% c("MULTIPOLYGON", "MULTILINESTRING")) {
+      return(geom)
+    }
 
-      if (geom_type == "MULTIPOLYGON") {
-        converting_to <- "POLYGON"
-        geom <- geom |>
-          # Multi-polygon first to standardise the data
-          sf::st_cast("MULTIPOLYGON") |>
-          sf::st_cast("POLYGON")
-      } else if (geom_type == "MULTILINESTRING") {
-        converting_to <- "LINESTRING"
-        geom <- geom |>
-          # Multi-polygon first to standardise the data
-          sf::st_cast("MULTILINESTRING") |>
-          sf::st_cast("LINESTRING")
-      }
+    converting_to <- if (geom_type == "MULTIPOLYGON") "POLYGON" else "LINESTRING"
+    # Casting repeats the attributes for each part, which warns
+    geom <- suppressWarnings(sf::st_cast(geom, converting_to))
 
-      geom <- cbind(geom, info)
+    extra_message <- ""
+    if (nrow(geom) > 1) {
+      # Draw can only handle a feature for each shape. Keep the largest polygon or longest line.
+      size <- if (geom_type == "MULTIPOLYGON") sf::st_area(geom) else sf::st_length(geom)
+      geom <- geom[which.max(size), ]
+      extra_message <- paste(
+        "\n The conversion has resulted in multiple features, only the largest will be kept."
+      )
+    }
 
-      if (nrow(geom) > 1) {
-        # Draw can only handle a feature for each shape
-        if (geom_type == "MULTIPOLYGON") {
-          # By default get the largest polygon
-          geom <- geom |>
-            mutate(toro_draw_size = sf::st_area(geometry))
-        } else if (geom_type == "MULTILINESTRING") {
-          # By default get the longest line
-          geom <- geom |>
-            mutate(toro_draw_size = sf::st_length(geometry))
-        } else {
-          # Otherwise, just get the first row
-          geom$toro_draw_size <- 0
-          geom$toro_draw_size[1] <- 1
-        }
-        geom <- geom |>
-          slice_max(toro_draw_size, n = 1) |>
-          select(-toro_draw_size)
-        extra_message <- paste(
-          "\n The conversion has resulted in multiple features, only the largest will be kept."
-        )
-      }
-
-      warning(paste(
+    warning(
+      paste(
         "The geometry being added is of type",
         geom_type,
         "which is not an accepted type (POLYGON, POINT, LINESTRING), attempting conversion to",
         converting_to,
         extra_message
-      ))
-    }
-
-    return(geom)
+      ),
+      call. = FALSE
+    )
+    geom
   })
   do.call(rbind, features)
 }

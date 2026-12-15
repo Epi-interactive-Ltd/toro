@@ -19,34 +19,63 @@ add_draw_control(
 \arguments{
 \item{map}{The map or map proxy object.}
 
-\item{id}{The ID for the draw control.}
+\item{id}{The ID for the draw control. Default is \code{"draw_control"}. Adding a control with an ID
+that is already used replaces that control.}
 
 \item{position}{The position of the draw control on the map. Default is \code{"top-right"}.
 Options are "top-left", "top-right", "bottom-left", "bottom-right".}
 
 \item{modes}{A vector of modes to enable in the draw control. Default is \code{c("polygon")}.
-Options include "polygon", "delete", "line", "circle", "freehand", and "point".}
+Options include "polygon", "delete", "line", "circle", "freehand", and "point".
+With "delete", clicking a shape removes it.}
 
-\item{active_colour}{The colour for the drawn shapes. Default is \code{"#04AAC1"}.}
+\item{active_colour}{The colour of the shape that is selected (clicked). Default is
+\code{"#04AAC1"}.}
 
-\item{inactive_colour}{The colour for the inactive shapes. Default is \code{"#04AAC1"}.}
+\item{inactive_colour}{The colour for the other shapes. Default is \code{"#04AAC1"}.}
 
-\item{mode_labels}{A named list of labels for each mode.
-For example, \code{list(polygon = "Draw Polygon", delete = "Delete Shape")}.}
+\item{mode_labels}{A named list of labels (which can be HTML) for each mode.
+For example, \code{list(polygon = "Draw Polygon", delete = "Delete Shape")}. Modes without a label
+use their name.}
 
 \item{features}{Optional. An \code{sf} object or GeoJSON string of pre-drawn shapes to
-populate the draw control with on initialisation.}
+populate the draw control with on initialisation. Multi-part geometries are converted
+to single parts (see \code{\link[=add_drawn_shape]{add_drawn_shape()}}).}
+
+\item{config}{A list of extra options. \code{direction} is \code{"v"} (the default, buttons in a column)
+or \code{"h"} (buttons in a row).}
 }
 \value{
 The map or map proxy object for chaining.
 }
 \description{
-The draw control allows users to draw shapes (polygons, lines, points) on the map.
-The drawn shapes can be styled and managed through the control options.
-Information about the drawn shapes can be retrieved in Shiny using the
-\code{input$map_shape_created} (where \code{map} is the ID of the map) reactive value.
+The draw control allows users to draw shapes (polygons, lines, points, circles and freehand
+shapes) on the map, using \href{https://terradraw.io/}{Terra Draw}. Drawn shapes are static: once
+finished they can be clicked and deleted (with the \code{"delete"} mode) but not edited.
 }
 \details{
+In Shiny, the control reports to these inputs (where \code{map} is the ID of the map):
+\itemize{
+\item \code{input$map_shape_created}: A GeoJSON string of a shape when it is finished. Use
+\code{\link[=get_drawn_shape]{get_drawn_shape()}} to convert it to an \code{sf} object.
+\item \code{input$map_all_drawn_shapes}: A GeoJSON string of all shapes, when a shape is created,
+added, updated or deleted. Use \code{\link[=get_drawn_shape]{get_drawn_shape()}} to convert it to an \code{sf} object.
+\item \code{input$map_shape_deleted}: The ID of a shape deleted with the \code{"delete"} mode.
+\item \code{input$map_feature_click}: The clicked shape, as for clicks on layers. Use
+\code{\link[=get_clicked_feature]{get_clicked_feature()}}. \code{layerId} is the ID of the draw control, and the shape's ID is in
+\code{properties$id}.
+\item \code{input$map_draw_state}: A list with \code{mode} (\code{"polygon"}, \code{"line"}, \code{"point"},
+\code{"circle"} or \code{"freehand"}) and \code{state} (\code{"started"}, \code{"finished"} or \code{"cancelled"}), as a
+shape starts to be drawn, is finished, or drawing stops without a shape (e.g. another mode
+was chosen or Escape was pressed). The map has the class \code{toro-drawing} while drawing, and
+Escape cancels drawing wherever focus is on the page.
+\item \code{input$map_added_shape}: Only when \code{\link[=add_drawn_shape]{add_drawn_shape()}} could not add a shape, with the
+reason.
+}
+
+Shapes get an ID when they are created. Shapes added with \code{\link[=add_drawn_shape]{add_drawn_shape()}} also get a new
+ID, and the \code{id} they were added with is kept in their \code{toro_id} property.
+
 For a more in-depth example see the
 \href{https://epi-interactive-ltd.github.io/toro/articles/examples/controls/draw-control.html}{Draw control}
 article.
@@ -151,6 +180,7 @@ server <- function(input, output, session) {
   observe({
     req(input$map_loaded)
     req(input$map_all_drawn_shapes)
+    req(input$drawn_shapes)
 
     mapProxy("map") |>
       delete_drawn_shape(input$drawn_shapes)
@@ -178,7 +208,7 @@ server <- function(input, output, session) {
   # Observe clicks on a feature
   observe({
     req(input$map_feature_click)
-    print(get_drawn_shape(input$map_feature_click))
+    print(get_clicked_feature(input$map_feature_click))
   }) |>
     bindEvent(input$map_feature_click)
 
@@ -190,5 +220,6 @@ if (interactive()) {
 }
 }
 \seealso{
-\code{\link[=get_drawn_shape]{get_drawn_shape()}} to retrieve the drawn shape as an \code{sf} object in Shiny.
+\code{\link[=get_drawn_shape]{get_drawn_shape()}} to retrieve the drawn shape as an \code{sf} object in Shiny,
+\code{\link[=remove_draw_control]{remove_draw_control()}}, \code{\link[=toggle_draw_control]{toggle_draw_control()}}.
 }

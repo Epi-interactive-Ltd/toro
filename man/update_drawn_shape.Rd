@@ -14,10 +14,14 @@ update_drawn_shape(
 \arguments{
 \item{proxy}{The map proxy object created by \code{mapProxy()}.}
 
-\item{shape_id}{The ID of the shape to update.}
+\item{shape_id}{The ID of the shape to update, as provided by the draw control.}
 
 \item{new_geometry}{The new geometry for the shape, provided as an \code{sf}
-object, GeoJSON string, or list that can be converted to GeoJSON.}
+object, GeoJSON string, or list that can be converted to GeoJSON. Its properties replace the
+properties of the shape.}
+
+\item{draw_control_id}{The ID of the draw control the shape belongs to. Default is
+\code{"draw_control"}.}
 }
 \value{
 The map proxy object for chaining.
@@ -125,6 +129,7 @@ server <- function(input, output, session) {
   observe({
     req(input$map_loaded)
     req(input$map_all_drawn_shapes)
+    req(input$drawn_shapes)
 
     mapProxy("map") |>
       delete_drawn_shape(input$drawn_shapes)
@@ -152,7 +157,7 @@ server <- function(input, output, session) {
   # Observe clicks on a feature
   observe({
     req(input$map_feature_click)
-    print(get_drawn_shape(input$map_feature_click))
+    print(get_clicked_feature(input$map_feature_click))
   }) |>
     bindEvent(input$map_feature_click)
 

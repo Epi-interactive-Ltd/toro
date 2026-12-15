@@ -97,6 +97,7 @@ server <- function(input, output, session) {
   observe({
     req(input$map_loaded)
     req(input$map_all_drawn_shapes)
+    req(input$drawn_shapes)
 
     mapProxy("map") |>
       delete_drawn_shape(input$drawn_shapes)
@@ -124,7 +125,7 @@ server <- function(input, output, session) {
   # Observe clicks on a feature
   observe({
     req(input$map_feature_click)
-    print(get_drawn_shape(input$map_feature_click))
+    print(get_clicked_feature(input$map_feature_click))
   }) |>
     bindEvent(input$map_feature_click)
 

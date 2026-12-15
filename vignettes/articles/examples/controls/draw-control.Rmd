@@ -24,23 +24,28 @@ map() |>
 
 Draw modes can be set by passing the `modes` parameter.
 By default the draw mode is `polygon`.
-There is also `line`, `point`, and `delete` modes you can add.
+The other modes are `line`, `point`, `circle`, `freehand` and `delete`.
 
 ```{r modes-example}
 library(toro)
 
 map() |>
-  add_draw_control(modes=c("polygon", "line", "delete"))
+  add_draw_control(modes = c("polygon", "line", "point", "circle", "freehand", "delete"))
 ```
 
-For the polygon draw mode the shape is finished when you close the polygon by clicking the dot of the point you started with.
+Choose a mode with its button, then draw on the map. Choosing another mode, or pressing Escape,
+stops drawing and removes the shape that was being drawn.
 
-For the line draw mode the shape is finished when you click on the last draw point.
+For the polygon and line modes, the shape is finished when you click the last point you added a
+second time.
 
-Using the delete mode you can delete drawn shapes from the map. To delete a shape, first click on the shape you want to delete and then click the delete button.
-If not using the delete mode, drawn shapes will be static. This means that there will be not be editable and clicking on the shape will only trigger an event to update the maps clicked feature input.
-When using the delete mode, drawn shapes are editable when double clicked (and deletable via the delete button). To keep track of shapes being updated via edits, you can watch the `<mapId>_shape_updated` input. This input ID behaves the same way as the create shape event except it is triggered when the user is finished editing an existing shape (once they click outside of the shape and it is no longer in edit mode).
+Using the delete mode you can delete drawn shapes from the map. Choose the delete button and then
+click on the shape you want to delete. Choose another mode to stop deleting.
+Drawn shapes are static. They can't be edited after being drawn, and clicking on a shape only
+triggers an event to update the maps clicked feature input.
 
+> **Note:** Touch screens support the polygon, line and point modes. The circle mode works but is
+> awkward to use, and the freehand mode is not supported.
 ## Retrieving drawn shapes in Shiny
 
 ```{r advanced-example}
@@ -60,8 +65,8 @@ ui <- fluidPage(
     column(
       6,
       tagList(
-        h2("Most Recently Updated Shape"),
-        verbatimTextOutput("updated_shape")
+        h2("Drawing State"),
+        verbatimTextOutput("draw_state")
       )
     )
   ),
@@ -81,9 +86,10 @@ server <- function(input, output, session) {
     get_drawn_shape(input$map_shape_created)
   })
 
-  output$updated_shape <- renderPrint({
+  output$draw_state <- renderPrint({
     req(input$map_loaded)
-    get_drawn_shape(input$map_shape_updated)
+    # "started", "finished" or "cancelled", with the mode
+    input$map_draw_state
   })
 
   output$clicked_shape <- renderPrint({
@@ -94,6 +100,7 @@ server <- function(input, output, session) {
   observe({
     req(input$map_loaded)
     req(input$map_feature_click)
+    # The ID of a drawn shape is in its properties
     req(input$map_feature_click$properties$id)
     delete_drawn_shape(
       mapProxy("map"),
@@ -110,8 +117,11 @@ if (interactive()) {
 
 ## Draw control customisation
 
-Customise the colour of drawn shapes using the `active_colour` and `inactive_colour` parameters.
-The labels of the draw buttons can also be changed using the `mode_labels` parameter.
+Customise the colour of drawn shapes using the `active_colour` (the shape that is selected) and
+`inactive_colour` (all other shapes) parameters.
+The labels of the draw buttons can also be changed using the `mode_labels` parameter, which can
+contain HTML. The `direction` in `config` lays the buttons out in a row (`"h"`) or a column
+(`"v"`, the default).
 
 ```{r customisation-example}
 library(toro)
@@ -121,6 +131,27 @@ map() |>
     modes = c("polygon", "delete"),
     active_colour = "#20de60",
     inactive_colour = "#11A366",
-    mode_labels = list(polygon = "Draw Polygon", delete = "Delete shape")
+    mode_labels = list(polygon = "Draw Polygon", delete = "Delete shape"),
+    config = list(direction = "h")
   )
+```
+
+## Adding, updating and deleting shapes
+
+In Shiny, shapes can also be added, updated and deleted from the server with dd_drawn_shape(),
+update_drawn_shape() and delete_drawn_shape(). Each shape drawn by the user has an ID, found in
+the id column of the shape from get_drawn_shape(). A shape added with dd_drawn_shape() gets a
+new ID, and the id it was added with is kept in its 	oro_id property. The draw control can be
+hidden and shown again (with its shapes) using 	oggle_draw_control(), or removed with
+emove_draw_control(). See the [draw control example app](https://github.com/Epi-interactive-Ltd/toro/blob/dev/inst/examples/draw-control.R)
+for all of these.
+
+```{r shiny-server-example, eval=FALSE}
+observe({
+  mapProxy("map") |>
+    add_drawn_shape(region) |>       # an sf object, GeoJSON string or list
+    update_drawn_shape(shape_id, new_region) |>
+    delete_drawn_shape(shape_id) |>
+    toggle_draw_control(show = FALSE)
+})
 ```

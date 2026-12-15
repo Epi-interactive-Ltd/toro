@@ -15,8 +15,8 @@ Authors@R: c(
            comment = "MapLibre GL JS library"),
     person("Turf contributors", role = "cph",
            comment = "turf plugin"),
-    person("Mapbox contributors", role = "cph",
-           comment = "mapbox-gl-draw plugin")
+    person("James Milner", role = "cph",
+           comment = "Terra Draw library")
   )
 Description: Interactive spatial visualisations are a cornerstone for exploring 
   and communicating complexity, and are commonly embedded into reports or interactive 

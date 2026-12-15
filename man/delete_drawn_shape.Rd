@@ -10,12 +10,16 @@ delete_drawn_shape(proxy, shape_id, draw_control_id = "draw_control")
 \item{proxy}{The map proxy object created by \code{mapProxy()}.}
 
 \item{shape_id}{The ID of the shape to delete.}
+
+\item{draw_control_id}{The ID of the draw control the shape belongs to. Default is
+\code{"draw_control"}.}
 }
 \value{
 The map proxy object for chaining.
 }
 \description{
-The ID of the shape is provided by the draw control when a shape is created.
+The ID of the shape is provided by the draw control when a shape is created (in the \code{id} of the
+sf object from \code{\link[=get_drawn_shape]{get_drawn_shape()}}).
 }
 \examples{
 library(shiny)
@@ -117,6 +121,7 @@ server <- function(input, output, session) {
   observe({
     req(input$map_loaded)
     req(input$map_all_drawn_shapes)
+    req(input$drawn_shapes)
 
     mapProxy("map") |>
       delete_drawn_shape(input$drawn_shapes)
@@ -144,7 +149,7 @@ server <- function(input, output, session) {
   # Observe clicks on a feature
   observe({
     req(input$map_feature_click)
-    print(get_drawn_shape(input$map_feature_click))
+    print(get_clicked_feature(input$map_feature_click))
   }) |>
     bindEvent(input$map_feature_click)
 
