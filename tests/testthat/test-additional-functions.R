@@ -124,3 +124,42 @@ test_that("map passes touchTapRadius through to the widget", {
   expect_identical(map(touchTapRadius = 20)$x$options$touchTapRadius, 20)
   expect_null(map()$x$options$touchTapRadius)
 })
+
+test_that("get_bounds handles data either side of the antimeridian", {
+  skip_if_not_installed("sf")
+  across <- sf::st_as_sf(
+    data.frame(lng = c(178, -178), lat = c(-17, -18)),
+    coords = c("lng", "lat"),
+    crs = 4326
+  )
+  expect_identical(get_bounds(across), list(list(178, -18), list(182, -17)))
+  expect_identical(
+    get_bounds(across, dateline_aware = FALSE),
+    list(list(-178, -18), list(178, -17))
+  )
+})
+
+test_that("get_bounds gives the plain bounds away from the antimeridian", {
+  skip_if_not_installed("sf")
+  nz <- sf::st_as_sf(
+    data.frame(lng = c(170, 175), lat = c(-45, -36)),
+    coords = c("lng", "lat"),
+    crs = 4326
+  )
+  expect_identical(get_bounds(nz), list(list(170, -45), list(175, -36)))
+  expect_identical(get_bounds(nz, dateline_aware = FALSE), get_bounds(nz))
+})
+
+test_that("set_bounds uses dateline aware bounds for sf objects", {
+  skip_if_not_installed("sf")
+  across <- sf::st_as_sf(
+    data.frame(lng = c(178, -178), lat = c(-17, -18)),
+    coords = c("lng", "lat"),
+    crs = 4326
+  )
+  expect_identical(set_bounds(map(), across)$x$setBounds$bounds, get_bounds(across))
+  expect_identical(
+    set_bounds(map(), across, dateline_aware = FALSE)$x$setBounds$bounds,
+    get_bounds(across, dateline_aware = FALSE)
+  )
+})

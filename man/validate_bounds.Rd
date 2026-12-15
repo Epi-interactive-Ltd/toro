@@ -4,10 +4,13 @@
 \alias{validate_bounds}
 \title{Get the bounds in the correct format}
 \usage{
-validate_bounds(bounds)
+validate_bounds(bounds, dateline_aware = TRUE)
 }
 \arguments{
 \item{bounds}{A list of two coordinate pairs or an sf object.}
+
+\item{dateline_aware}{Whether bounds of an sf object are calculated across the antimeridian. See
+\code{\link[=get_bounds]{get_bounds()}}.}
 }
 \value{
 A list of two coordinate pairs in the format \code{list(list(lon1, lat1), list(lon2, lat2))}.

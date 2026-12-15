@@ -32,13 +32,14 @@ set_zoom <- function(map, zoom) {
 #' 181, a span of 2 rather than 358), and uses whichever span is narrower.
 #'
 #' @param bounds An `sf` object.
+#' @param dateline_aware If `FALSE`, the plain bounding box is returned.
 #' @return A list with `xmin`, `ymin`, `xmax`, and `ymax` elements. Note that `xmax` (and, in
 #'    principle, `xmin`) may fall outside the usual -180 to 180 range when the bounding box crosses
 #'    the antimeridian - this is intentional, and is supported directly by MapLibre GL JS's
 #'    `fitBounds()`.
 #' @keywords internal
 #' @noRd
-.antimeridian_safe_bbox <- function(bounds) {
+.antimeridian_safe_bbox <- function(bounds, dateline_aware = TRUE) {
   coords <- sf::st_coordinates(bounds)
   lons <- coords[, "X"]
   lats <- coords[, "Y"]
@@ -55,7 +56,7 @@ set_zoom <- function(map, zoom) {
   shifted_xmax <- max(shifted_lons)
   shifted_span <- shifted_xmax - shifted_xmin
 
-  if (shifted_span < naive_span) {
+  if (dateline_aware && shifted_span < naive_span) {
     xmin <- shifted_xmin
     xmax <- shifted_xmax
   } else {
@@ -77,17 +78,55 @@ set_zoom <- function(map, zoom) {
 #' in the correct format for the JS function.
 #'
 #' @param bounds A list of two coordinate pairs or an sf object.
+#' @param dateline_aware Whether bounds of an sf object are calculated across the antimeridian. See
+#'   [get_bounds()].
 #' @return A list of two coordinate pairs in the format `list(list(lon1, lat1), list(lon2, lat2))`.
 #' @keywords internal
-validate_bounds <- function(bounds) {
+validate_bounds <- function(bounds, dateline_aware = TRUE) {
   if (inherits(bounds, "sf")) {
-    bbox <- .antimeridian_safe_bbox(bounds)
-    bounds <- list(
-      list(bbox$xmin, bbox$ymin),
-      list(bbox$xmax, bbox$ymax)
-    )
+    bounds <- get_bounds(bounds, dateline_aware = dateline_aware)
   }
   bounds
+}
+
+#' Get the bounds of an sf object
+#'
+#' Get the bounding box of an `sf` object as a list of two coordinate pairs, which can be passed
+#' to [set_bounds()].
+#'
+#' With `dateline_aware = TRUE` the bounds are correct for data on both sides of the antimeridian
+#' (the 180th meridian), such as Fiji, or New Zealand and the Chatham Islands. The plain longitude
+#' span of that data is nearly the whole world (e.g. -178 to 178). If shifting negative longitudes by
+#' +360 gives a smaller span, the shifted span is used (e.g. 178 to 182). `xmax` can then be above
+#' 180, which MapLibre accepts.
+#'
+#' @param sf_df An `sf` object in longitude/latitude (EPSG:4326).
+#' @param dateline_aware Whether to use the smaller span across the antimeridian. Default is `TRUE`.
+#'   Use `FALSE` for the plain bounding box.
+#' @return A list of two coordinate pairs, in the format
+#'   `list(list(xmin, ymin), list(xmax, ymax))`.
+#' @export
+#'
+#' @seealso [set_bounds()]
+#'
+#' @examples
+#' fiji <- sf::st_as_sf(
+#'   data.frame(lng = c(178, -178), lat = c(-17, -18)),
+#'   coords = c("lng", "lat"),
+#'   crs = 4326
+#' )
+#'
+#' # list(list(178, -18), list(182, -17))
+#' get_bounds(fiji)
+#'
+#' # list(list(-178, -18), list(178, -17))
+#' get_bounds(fiji, dateline_aware = FALSE)
+get_bounds <- function(sf_df, dateline_aware = TRUE) {
+  bbox <- .antimeridian_safe_bbox(sf_df, dateline_aware = dateline_aware)
+  list(
+    list(bbox$xmin, bbox$ymin),
+    list(bbox$xmax, bbox$ymax)
+  )
 }
 
 #' Set the map bounds
@@ -95,7 +134,7 @@ validate_bounds <- function(bounds) {
 #' @param map The map or map proxy object.
 #' @param bounds One of two formats:
 #' - A list of two coordinate pairs: `list(list(lon1, lat1), list(lon2, lat2))`
-#' - An `sf` object, which will be converted to a bounding box
+#' - An `sf` object, which will be converted to a bounding box (see [get_bounds()])
 #' @param padding The padding around the bounds in pixels. Default is 50.
 #' @param options A list of extra options to pass directly to the
 #'   [MapLibre GL JS `fitBounds` function](https://maplibre.org/maplibre-gl-js/docs/API/type-aliases/FitBoundsOptions/).
@@ -104,6 +143,9 @@ validate_bounds <- function(bounds) {
 #'     \item linear: The type of map transition, see the above `fitBounds` function documentation
 #'       for more information.
 #'   }
+#' @param dateline_aware Whether the bounds of an `sf` object are calculated across the
+#'   antimeridian, so that data either side of it (e.g. Fiji) is not fitted as nearly the whole
+#'   world. Default is `TRUE`. See [get_bounds()]. Ignored if `bounds` is a list.
 #' @return The map or map proxy object for chaining.
 #' @export
 #'
@@ -128,9 +170,10 @@ set_bounds <- function(
   options = list(
     maxZoom = map$maxZoom,
     linear = FALSE
-  )
+  ),
+  dateline_aware = TRUE
 ) {
-  bounds <- validate_bounds(bounds)
+  bounds <- validate_bounds(bounds, dateline_aware = dateline_aware)
   options <- list(
     bounds = bounds,
     padding = padding,

@@ -101,6 +101,7 @@ reference:
     contents:
       - set_zoom
       - set_bounds
+      - get_bounds
   - title: 'Map interaction'
     desc: 'Functions to get information from map interaction'
     contents:

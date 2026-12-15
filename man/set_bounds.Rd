@@ -8,7 +8,8 @@ set_bounds(
   map,
   bounds,
   padding = 50,
-  options = list(maxZoom = map$maxZoom, linear = FALSE)
+  options = list(maxZoom = map$maxZoom, linear = FALSE),
+  dateline_aware = TRUE
 )
 }
 \arguments{
@@ -17,7 +18,7 @@ set_bounds(
 \item{bounds}{One of two formats:
 \itemize{
 \item A list of two coordinate pairs: \code{list(list(lon1, lat1), list(lon2, lat2))}
-\item An \code{sf} object, which will be converted to a bounding box
+\item An \code{sf} object, which will be converted to a bounding box (see \code{\link[=get_bounds]{get_bounds()}})
 }}
 
 \item{padding}{The padding around the bounds in pixels. Default is 50.}
@@ -29,6 +30,10 @@ set_bounds(
 \item linear: The type of map transition, see the above \code{fitBounds} function documentation
 for more information.
 }}
+
+\item{dateline_aware}{Whether the bounds of an \code{sf} object are calculated across the
+antimeridian, so that data either side of it (e.g. Fiji) is not fitted as nearly the whole
+world. Default is \code{TRUE}. See \code{\link[=get_bounds]{get_bounds()}}. Ignored if \code{bounds} is a list.}
 }
 \value{
 The map or map proxy object for chaining.
