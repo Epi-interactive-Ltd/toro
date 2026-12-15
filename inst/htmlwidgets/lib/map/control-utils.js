@@ -1,7 +1,505 @@
 /**
  * @file control-utils.js
- * @summary Control utilities for MapLibre maps.
+ * @summary Draw control utilities for MapLibre maps.
+ *
+ * @description
+ * Utilities to assist with draw controls, based on Mapbox GL Draw,
+ * compatible with MapLibre GL JS.
+ *
+ * Source: https://github.com/mapbox/mapbox-gl-draw/blob/main/docs/API.md
  */
+
+const validDrawModes = ['polygon', 'delete', 'line', 'point']; // Accepted draw modes
+
+/**
+ * Add a draw control to the map instance.
+ *
+ * For the `MapboxDraw` documentation, see:
+ *    `https://github.com/mapbox/mapbox-gl-draw/blob/main/docs/API.md`.
+ *
+ * @note When delete mode is included in modes, shapes remain editable after creation.
+ *   When delete mode is not included, shapes are automatically made static.
+ *
+ * @param {object} el Widget element containing the map instance.
+ * @param {string} position Position of the control on the map (e.g., "top-right", "bottom-left").
+ * @param {string[]} modes Draw modes to enable in the control.
+ * @param {string} activeColour Colour for the shape currently being drawn.
+ * @param {string} inactiveColour Colour for shapes that are not currently being drawn.
+ * @param {object} modeLabels A named list of labels for each mode.
+ *   For example, `{ polygon: "Draw Polygon", delete: "Delete Shape" }
+ * @param {string} controlId Optional custom control ID. If not provided, uses default pattern.
+ * @param {object|object[]} features Optional GeoJSON Feature or FeatureCollection (or array of Features)
+ *   to pre-populate the draw control with on initialisation.
+ * @returns {void}
+ */
+function addDrawControl(
+  el,
+  position,
+  modes,
+  activeColour,
+  inactiveColour,
+  modeLabels,
+  controlId = null,
+  features = null,
+) {
+  modes = modes.flat ? modes.flat() : [].concat(...modes);
+  modes = modes.filter((mode) => validDrawModes.includes(mode));
+
+  /**
+   * Create a custom mode to prevent shapes from being edited by
+   * clicking on them.
+   */
+  var StaticMode = {};
+
+  StaticMode.onSetup = function () {
+    this.setActionableState(); // default actionable state is false for all actions
+    return {};
+  };
+
+  StaticMode.toDisplayFeatures = function (state, geojson, display) {
+    display(geojson);
+  };
+
+  const draw = new MapboxDraw({
+    displayControlsDefault: false,
+    controls: {
+      polygon: modes.includes('polygon'),
+      trash: modes.includes('delete'),
+      line_string: modes.includes('line'),
+      point: modes.includes('point'),
+    },
+    styles: _getDrawnStyle(activeColour, inactiveColour),
+    modes: Object.assign(
+      {
+        static: StaticMode,
+      },
+      MapboxDraw.modes,
+    ),
+  });
+
+  // Generate namespaced ID for the draw control
+  const mapId = el.widgetInstance ? el.widgetInstance.getId() : el.id;
+  const drawControlId = controlId || `draw-control-${mapId}`;
+
+  // Store the draw instance with proper references
+  el.draw = draw;
+  el.drawControlId = drawControlId;
+  el.mapInstance.addControl(draw, position);
+  watchDrawState(el);
+
+  // Pre-populate with any supplied features once the control is ready
+  if (features) {
+    setTimeout(() => {
+      try {
+        // Accept a FeatureCollection, a single Feature, or an array of Features
+        if (Array.isArray(features)) {
+          draw.add({ type: 'FeatureCollection', features });
+        } else if (features.type === 'FeatureCollection') {
+          draw.add(features);
+        } else {
+          draw.add(features); // single Feature
+        }
+        updateAllDrawnFeatures(el.widgetInstance);
+      } catch (e) {
+        console.warn('addDrawControl: failed to add pre-drawn features', e);
+      }
+    }, 0);
+  }
+
+  // Add the ID to the draw control container after it's added to the DOM
+  setTimeout(() => {
+    const drawControls = el.querySelector('.mapboxgl-ctrl-group');
+    if (drawControls && drawControls.querySelector('.mapbox-gl-draw_ctrl-draw-btn')) {
+      drawControls.id = drawControlId;
+    }
+  }, 0);
+  // Set the buttons to be clickable
+  modes.forEach((mode) => {
+    const modeIdentifier = mode === 'delete' ? 'trash' : mode;
+    setTimeout(function () {
+      var controlBtn = el.querySelector('.mapbox-gl-draw_' + modeIdentifier);
+      if (controlBtn) {
+        controlBtn.style.pointerEvents = 'auto';
+
+        var label = modeLabels[mode];
+        if (label) {
+          controlBtn.classList.add('draw-control-custom-label');
+          controlBtn.innerHTML = label; // Set the button label if provided
+          controlBtn.style.backgroundImage = 'none'; // Remove default background image
+        }
+
+        // Override trash button to handle direct_select mode.
+        // In direct_select mode (after double-clicking to edit vertices), MapboxDraw
+        // exits the mode instead of deleting the feature, firing draw.selectionchange
+        // rather than draw.delete. Intercept the click to force deletion in that case.
+        if (mode === 'delete') {
+          controlBtn.addEventListener(
+            'click',
+            function (e) {
+              if (el.draw.getMode() === 'direct_select') {
+                e.stopImmediatePropagation();
+                const selectedIds = el.draw.getSelectedIds();
+                if (selectedIds.length > 0) {
+                  const features = selectedIds.map((id) => el.draw.get(id)).filter(Boolean);
+                  el.draw.delete(selectedIds);
+                  el.mapInstance.fire('draw.delete', { features });
+                }
+              }
+            },
+            true, // Capture phase — runs before MapboxDraw's own listener
+          );
+        }
+      }
+    }, 0);
+  });
+
+  if (HTMLWidgets.shinyMode) {
+    // Trigger Shiny input when a feature is created
+    el.mapInstance.on('draw.create', function (e) {
+      const feature = e.features[0]; // The drawn feature
+      const geojson = JSON.stringify(feature);
+      updateShiny(el.id + '_shape_created', geojson);
+      updateAllDrawnFeatures(el.widgetInstance);
+      /**
+       * Change mode to static after a short delay to avoid recursion.
+       * Stops shapes from being editable after creation, but only if
+       * delete mode is not available (allowing editing when delete is enabled).
+       */
+      setTimeout(function () {
+        if (el.draw.getMode && el.draw.getMode() !== 'static' && !modes.includes('delete')) {
+          el.draw.changeMode('static');
+        }
+      }, 50);
+    });
+
+    // Trigger Shiny input when a feature is deleted
+    el.mapInstance.on('draw.delete', function (e) {
+      const deletedIds = (e.features || []).map((feature) => feature.id).filter(Boolean);
+      if (deletedIds.length > 0) {
+        updateShiny(el.id + '_shape_deleted', deletedIds.length === 1 ? deletedIds[0] : deletedIds);
+      }
+      updateAllDrawnFeatures(el.widgetInstance);
+    });
+
+    // Store updated features to send to Shiny when selection changes
+    let pendingUpdatedFeatures = [];
+
+    el.mapInstance.on('draw.selectionchange', function (e) {
+      // Trigger Shiny input for any pending updated features when selection changes
+      if (pendingUpdatedFeatures.length > 0) {
+        pendingUpdatedFeatures.forEach((feature) => {
+          const geojson = JSON.stringify(feature);
+          updateShiny(el.id + '_shape_updated', geojson);
+        });
+        pendingUpdatedFeatures = []; // Clear pending updates
+      }
+    });
+
+    // Store updated features when they are modified, but don't trigger Shiny immediately
+    el.mapInstance.on('draw.update', function (e) {
+      // Store the updated feature(s) to be sent when selection changes
+      e.features.forEach((feature) => {
+        pendingUpdatedFeatures.push(feature);
+      });
+      updateAllDrawnFeatures(el.widgetInstance);
+    });
+
+    el.mapInstance.on('click', function (e) {
+      // All layers apart of the draw control shapes
+      // .cold to ensure this is not triggered when drawing shapes
+      const drawLayers = el.mapInstance
+        .getLayersOrder()
+        .filter((layerId) => layerId.startsWith('gl-draw-') && layerId.endsWith('.cold'));
+
+      const features = el.mapInstance.queryRenderedFeatures(e.point, {
+        layers: drawLayers,
+      });
+
+      if (features.length > 0) {
+        const feature = features[0];
+        // Handle clicked shape here (feature.properties.id, etc)
+        setShinyClickedFeature(el.id, 'test', feature);
+      }
+    });
+  }
+}
+
+/**
+ * Delete a drawn shape from the map.
+ *
+ * @param {object} el Map widget element containing the map instance.
+ * @param {string} shapeId ID of the shape to delete.
+ * @returns {void}
+ */
+function deleteDrawnShape(el, shapeId) {
+  el.draw.delete(shapeId); // Use the MapboxDraw instance to delete the shape
+}
+
+/**
+ * Hide the draw controls on the map.
+ *
+ * @param {object} el Widget element containing the map instance.
+ * @returns {void}
+ */
+function hideDrawControls(el) {
+  validDrawModes.forEach((mode) => {
+    var controlBtn = el.querySelector('.mapbox-gl-draw_' + mode);
+
+    if (controlBtn) {
+      controlBtn.style.display = 'none';
+      controlBtn.style.pointerEvents = 'none';
+    }
+  });
+}
+
+/**
+ * Show the draw controls on the map.
+ *
+ * @param {object} el Widget element containing the map instance.
+ * @returns {void}
+ */
+function showDrawControls(el) {
+  validDrawModes.forEach((mode) => {
+    var controlBtn = el.querySelector('.mapbox-gl-draw_' + mode);
+
+    if (controlBtn) {
+      controlBtn.style.display = 'inline-block';
+      controlBtn.style.pointerEvents = 'auto';
+    }
+  });
+}
+
+/**
+ * Get the style configuration for drawn shapes.
+ *
+ * @param {string} activeColour Hex colour for the active shape.
+ * @param {string} inactiveColour Hex colour for inactive shapes.
+ * @returns {void}
+ */
+function _getDrawnStyle(activeColour, inactiveColour) {
+  return [
+    {
+      id: 'gl-draw-polygon-fill-inactive',
+      type: 'fill',
+      filter: [
+        'all',
+        ['==', 'active', 'false'],
+        ['==', '$type', 'Polygon'],
+        ['!=', 'mode', 'static'],
+      ],
+      paint: {
+        'fill-color': inactiveColour,
+        'fill-outline-color': inactiveColour,
+        'fill-opacity': 0.1,
+      },
+    },
+    {
+      id: 'gl-draw-polygon-fill-active',
+      type: 'fill',
+      filter: ['all', ['==', 'active', 'true'], ['==', '$type', 'Polygon']],
+      paint: {
+        'fill-color': activeColour,
+        'fill-outline-color': activeColour,
+        'fill-opacity': 0.1,
+      },
+    },
+    {
+      id: 'gl-draw-polygon-midpoint',
+      type: 'circle',
+      filter: ['all', ['==', '$type', 'Point'], ['==', 'meta', 'midpoint']],
+      paint: {
+        'circle-radius': 3,
+        'circle-color': activeColour,
+      },
+    },
+    {
+      id: 'gl-draw-polygon-stroke-inactive',
+      type: 'line',
+      filter: [
+        'all',
+        ['==', 'active', 'false'],
+        ['==', '$type', 'Polygon'],
+        ['!=', 'mode', 'static'],
+      ],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': inactiveColour,
+        'line-width': 2,
+      },
+    },
+    {
+      id: 'gl-draw-polygon-stroke-active',
+      type: 'line',
+      filter: ['all', ['==', 'active', 'true'], ['==', '$type', 'Polygon']],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': activeColour,
+        'line-dasharray': [0.2, 2],
+        'line-width': 2,
+      },
+    },
+    {
+      id: 'gl-draw-line-inactive',
+      type: 'line',
+      filter: [
+        'all',
+        ['==', 'active', 'false'],
+        ['==', '$type', 'LineString'],
+        ['!=', 'mode', 'static'],
+      ],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': inactiveColour,
+        'line-width': 2,
+      },
+    },
+    {
+      id: 'gl-draw-line-active',
+      type: 'line',
+      filter: ['all', ['==', '$type', 'LineString'], ['==', 'active', 'true']],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': activeColour,
+        'line-dasharray': [0.2, 2],
+        'line-width': 2,
+      },
+    },
+    {
+      id: 'gl-draw-polygon-and-line-vertex-stroke-inactive',
+      type: 'circle',
+      filter: ['all', ['==', 'meta', 'vertex'], ['==', '$type', 'Point'], ['!=', 'mode', 'static']],
+      paint: {
+        'circle-radius': 5,
+        'circle-color': '#fff',
+      },
+    },
+    {
+      id: 'gl-draw-polygon-and-line-vertex-inactive',
+      type: 'circle',
+      filter: ['all', ['==', 'meta', 'vertex'], ['==', '$type', 'Point'], ['!=', 'mode', 'static']],
+      paint: {
+        'circle-radius': 3,
+        'circle-color': activeColour,
+      },
+    },
+    {
+      id: 'gl-draw-point-point-stroke-inactive',
+      type: 'circle',
+      filter: [
+        'all',
+        ['==', 'active', 'false'],
+        ['==', '$type', 'Point'],
+        ['==', 'meta', 'feature'],
+        ['!=', 'mode', 'static'],
+      ],
+      paint: {
+        'circle-radius': 5,
+        'circle-opacity': 1,
+        'circle-color': '#fff',
+      },
+    },
+    {
+      id: 'gl-draw-point-inactive',
+      type: 'circle',
+      filter: [
+        'all',
+        ['==', 'active', 'false'],
+        ['==', '$type', 'Point'],
+        ['==', 'meta', 'feature'],
+        ['!=', 'mode', 'static'],
+      ],
+      paint: {
+        'circle-radius': 3,
+        'circle-color': inactiveColour,
+      },
+    },
+    {
+      id: 'gl-draw-point-stroke-active',
+      type: 'circle',
+      filter: [
+        'all',
+        ['==', '$type', 'Point'],
+        ['==', 'active', 'true'],
+        ['!=', 'meta', 'midpoint'],
+      ],
+      paint: {
+        'circle-radius': 7,
+        'circle-color': '#fff',
+      },
+    },
+    {
+      id: 'gl-draw-point-active',
+      type: 'circle',
+      filter: [
+        'all',
+        ['==', '$type', 'Point'],
+        ['!=', 'meta', 'midpoint'],
+        ['==', 'active', 'true'],
+      ],
+      paint: {
+        'circle-radius': 5,
+        'circle-color': activeColour,
+      },
+    },
+    {
+      id: 'gl-draw-polygon-fill-static',
+      type: 'fill',
+      filter: ['all', ['==', 'mode', 'static'], ['==', '$type', 'Polygon']],
+      paint: {
+        'fill-color': inactiveColour,
+        'fill-outline-color': inactiveColour,
+        'fill-opacity': 0.1,
+      },
+    },
+    {
+      id: 'gl-draw-polygon-stroke-static',
+      type: 'line',
+      filter: ['all', ['==', 'mode', 'static'], ['==', '$type', 'Polygon']],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': inactiveColour,
+        'line-width': 2,
+      },
+    },
+    {
+      id: 'gl-draw-line-static',
+      type: 'line',
+      filter: ['all', ['==', 'mode', 'static'], ['==', '$type', 'LineString']],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': inactiveColour,
+        'line-width': 2,
+      },
+    },
+    {
+      id: 'gl-draw-point-static',
+      type: 'circle',
+      filter: ['all', ['==', 'mode', 'static'], ['==', '$type', 'Point']],
+      paint: {
+        'circle-radius': 5,
+        'circle-color': inactiveColour,
+      },
+    },
+  ];
+}
 
 /**
  * Add a control to display cursor coordinates on the map.

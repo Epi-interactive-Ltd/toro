@@ -15,6 +15,7 @@ add_symbol_layer(
   can_cluster = FALSE,
   under_id = NULL,
   filter = NULL,
+  stacked_options = NULL,
   ...
 )
 }
@@ -43,6 +44,20 @@ Default is \code{NULL}.}
 \item{filter}{A filter expression to apply to the layer. Default is \code{NULL}. See
 \code{get_layer_filter()} for more details on how to create filter expressions.}
 
+\item{stacked_options}{A list of options for the pin drawn for a group of pins at the same point
+when clustering is off (\code{can_cluster = FALSE}), or \code{NULL} (the default) to draw the cluster
+circle. Clicking the stacked pin spreads the pins out. Can also be set for all layers with
+\code{map(clusterOptions = list(stackedOptions = ...))}. Options (all optional):
+\itemize{
+\item icon: The image ID of the stacked pin. Default is the layer's \code{icon-image}.
+\item size: The \code{icon-size} of the stacked pin. Default is 0.65.
+\item text: Text drawn beside the pin. Default is "*", \code{NULL} for none.
+\item layout: A list of symbol layout properties for the text (e.g. \code{text-size},
+\code{text-anchor}, \code{text-offset}).
+\item paint: A list of symbol paint properties for the text (e.g. \code{text-color},
+\code{text-halo-color}, \code{text-halo-width}).
+}}
+
 \item{...}{Additional arguments to include in the layer definition.
 \itemize{
 \item clusterOptions: A list of options for clustering, if \code{can_cluster} is \code{TRUE}.
@@ -55,6 +70,11 @@ The updated map object with the symbol layer added.
 }
 \description{
 This layer is typically used for icons or pins.
+}
+\details{
+Symbol layers always cluster pins that are at exactly the same point, so that they can be spread
+out by clicking on them. With clustering off, these groups are normally drawn as a numbered
+cluster circle. Use \code{stacked_options} to draw them as a single pin instead.
 }
 \examples{
 # Load libraries

@@ -28,3 +28,54 @@ map() |>
     popup_column = "popup"
   )
 ```
+
+## Showing a popup from the server
+
+Popup content does not have to be in the layer's data. In a Shiny app you can fetch it when a pin
+is clicked (for example from an API, to keep the map data small) and show it with `show_popup()`.
+Any open popup is replaced, and the popup closes in the same ways as the popups above. Use
+`close_popups()` to close it from the server.
+
+```{r server-popup, eval=FALSE}
+observe({
+  clicked <- get_clicked_feature(input$map_feature_click)
+  html <- fetch_popup_html(clicked$id) # your own function
+  coords <- sf::st_coordinates(clicked)
+
+  mapProxy("map") |>
+    show_popup(lng = coords[1], lat = coords[2], html = html)
+}) |>
+  bindEvent(input$map_feature_click)
+```
+
+## Popups on touch screens
+
+Pins are small, so on touch screens (notably iPads) a tap often misses the pin. Set
+`touchTapRadius` in `map()` to look for pins within that many pixels of a tap. The popup of the
+nearest pin opens, and stays open when the map starts to move as the tap ends. A tap with no pin
+nearby closes popups. By default (`NULL`) a tap has to hit the pin.
+
+```{r touch-tap, results='asis'}
+map(center = c(174.8, -41.3), zoom = 11, touchTapRadius = 20) |>
+  add_symbol_layer(
+    id = "touch-pins",
+    source = sf::st_as_sf(
+      data.frame(
+        lat = c(-41.3066, -41.2924),
+        long = c(174.8226, 174.7787),
+        popup = c("Hello!", "Hello again!")
+      ),
+      coords = c("long", "lat"),
+      crs = 4326
+    ),
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup"
+  ) |>
+  set_bounds(list(list(174.7, -41.35), list(174.9, -41.25)))
+```

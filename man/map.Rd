@@ -51,7 +51,11 @@ Default is "rgba(0, 0, 0, 0.2)".
 \item initialLoaderColour: The colour of the initial loader. Default is "black".
 \item clusterOptions: A list of options for clustering, if \code{can_cluster} is \code{TRUE}.
 See the \href{https://epi-interactive-ltd.github.io/toro/articles/layers.html}{cluster vignette}
-for details on available options.
+for details on available options. This includes \code{maxClickZoom}, the highest zoom level a
+cluster click will zoom to before spreading the pins out instead (default NULL).
+\item touchTapRadius: The distance in pixels around a tap on a touch screen to look for pins
+with a popup. The nearest pin's popup is opened, and popups are closed if there is none. This
+helps with small pins on devices such as iPads. Default is \code{NULL} (a tap has to hit the pin).
 \item attributionPosition: The position of the attribution control. Default is "bottom-right".
 }}
 }

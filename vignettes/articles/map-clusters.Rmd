@@ -48,7 +48,7 @@ base_map <- map(
 
 > **Note:** Clusters currently only work with symbol(icon/pin) layers.
 
-Clusters are disabled by default, but symbols with the same coordinates will **always** produce a cluster (even if `can_cluster` is set to false).
+Clusters are disabled by default, but symbols with the same coordinates will **always** produce a cluster (even if `can_cluster` is set to false). This is an intentional choice as it is the only way for the user to know that there are multiple pins at the same coordinates. Without this, all pins would be stacked on top of each other and appear as a single pin. If you want to avoid this behaviour, we recommend either adding a small amount of random noise to the coordinates or aggregating the data so that there is only ever one pin per coordinate.
 
 Clicking on a cluster will do one of two things:
 
@@ -73,6 +73,8 @@ base_map  |>
 ```
 
 ## Enabling clusters
+
+The `can_cluster` parameter is used to enable clustering for a symbol layer. When set to `TRUE` the layer will cluster symbols that are in close proximity to each other.
 
 ```{r default-clusters-map, results='asis'}
 base_map  |>
@@ -246,9 +248,7 @@ base_map |>
 
 ### Cluster spiderfying
 
-Spiderfying handles viewing multiple pins in a cluster (pins in close proximity).
-When the map is zoomed in to the max zoom level and cluster that still appear will spiderfy when clicked on.
-This is so that the user is able to view all pins even if they appear in the same cluster.
+Spiderfying handles viewing multiple pins in a cluster (pins in close proximity). By default, clusters that still appear when the map is zoomed in to the max zoom level spiderfy when clicked on. With [`maxClickZoom`](#spiderfying-without-zooming-to-max-zoom) they can spiderfy at lower zoom levels. This is so that the user is able to view all pins even if they appear in the same cluster.
 
 There are two reasons why a cluster would need to spiderfy:
 
@@ -285,6 +285,67 @@ map(
   )
 ```
 
+### Spiderfying without zooming to max zoom
+
+By default a click on a cluster zooms in until the max zoom is reached, and only then spiderfies.
+Set `clusterOptions.maxClickZoom` to change this. A click zooms to the zoom level where the cluster
+splits up, but only if that is at or below `maxClickZoom`. Clusters that would only split further in
+spiderfy straight away, with no zooming. Pins at the same point never split, so they always
+spiderfy straight away.
+
+In this map `maxClickZoom` is 5. Click a cluster of pins that are close together and it spreads
+out at once. Click a cluster of pins that are further apart and the map zooms in to where it splits
+(never past zoom 5), and clicking a cluster that is still there then spiderfies it.
+
+```{r spiderfy-max-click-zoom, results='asis'}
+map(
+  center = c(181.62, -20.42),
+  zoom = 4,
+  clusterOptions = list(
+    maxClickZoom = 5
+  )
+) |>
+  add_symbol_layer(
+    id = "earthquakes",
+    source = quakes_data,
+    can_cluster = TRUE,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup"
+  )
+```
+
+With a `maxClickZoom` of 0, clusters never zoom, and every click on a cluster spiderfies it. This
+can be set for one layer only by passing it in the `clusterOptions` of that layer, which overrides
+the map's setting.
+
+```{r spiderfy-never-zoom, results='asis'}
+map(
+  center = c(181.62, -20.42),
+  zoom = 4
+) |>
+  add_symbol_layer(
+    id = "earthquakes",
+    source = quakes_data,
+    can_cluster = TRUE,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#E6550D"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup",
+    clusterOptions = list(
+      maxClickZoom = 0 # only this layer
+    )
+  )
+```
 ### Spiderfy with same coordinates
 
 When pins have the same coordinates they will **always appear in a cluster**, even if the layer has set `can_cluster` to false.
@@ -355,7 +416,7 @@ map(
 #### Customise spiderfy appearance
 
 Like with clusters you can customise the spiderfys appearance by changing `clusterOptions.spiderfyOptions.maxSpiderfyPins`.
-**Spiderfying appearance can only be set globally, not per layer.**
+**The line appearance can only be set globally, not per layer.**
 
 Available line (paint/layout) properties can be found [here](https://maplibre.org/maplibre-style-spec/layers/#line).
 
@@ -392,6 +453,78 @@ map(
 ```
 
 
+#### Customise spiderfy layout, order and labels
+
+The layout options below can be set in `map()` for all layers, or on a layer to override them for
+that layer.
+
+```{r spiderfy-layout, results='asis'}
+# Pins at the same point with different depths, and a label to show under each spread pin
+depth_data <- quakes_data |>
+  slice(1) |>
+  slice(rep(1, 12)) |>
+  mutate(
+    depth = seq(100, 650, length.out = 12),
+    depth_label = paste0(formatC(round(depth), big.mark = ",", format = "d"), " km"),
+    popup = depth_label
+  )
+
+map(
+  center = c(181.62, -20.42),
+  zoom = 6,
+  clusterOptions = list(
+    spiderfyOptions = list(
+      # "auto": circle up to maxCircleCount pins, then spiral. "circle" or "spiral" force one.
+      layout = "auto",
+      maxCircleCount = 10,
+      # Spiral sizes in px: distance of the first pin from the centre, distance between turns and
+      # distance between neighbouring pins along the spiral. Keep these about the size of what is
+      # drawn (the pin plus its label) so that pins do not overlap.
+      spiral = list(startRadius = 45, ringGap = 44, spacing = 44),
+      # Order pins by a property, nearest the centre first. Missing values go last.
+      orderKey = "depth",
+      orderDirection = "asc",
+      # Text shown under each spread pin, taken from a property (format it in R first).
+      labelColumn = "depth_label",
+      labelOptions = list(
+        layout = list(`text-size` = 11, `text-offset` = c(0, 1.6), `text-anchor` = "top"),
+        paint = list(
+          `text-color` = "#08306B",
+          `text-halo-color` = "#FFFFFF",
+          `text-halo-width` = 1.5
+        )
+      ),
+      # When the spread pins have more than one distinct value of `column`, use these options
+      # instead (here: lay pins with different depths out by depth, with bigger spacing for labels).
+      groupBy = list(
+        column = "depth",
+        options = list(
+          layout = "spiral",
+          orderKey = "depth",
+          labelColumn = "depth_label",
+          spiral = list(startRadius = 60, ringGap = 68, spacing = 68)
+        )
+      )
+    )
+  )
+) |>
+  add_symbol_layer(
+    id = "depth_pins",
+    source = depth_data,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup"
+  )
+```
+
+With a circle layout the circle grows past its minimum radius so that neighbouring pins are at
+least `spiral.spacing` apart. Spread pins keep the style of their layer, so they match the legend.
+
 ### Cluster zoom on click
 
 To control the behaviour that happens when a cluster is clicked, use the
@@ -404,3 +537,77 @@ To turn off the zooming on cluster click functionality, set the `clusterOptions.
 Setting `clusterOptions.zoomOnClick` to be `FALSE` in the `map()` function will determine the
 default across all layers on the map. Setting `clusterOptions.zoomOnClick` on individual layers
 will override this for that specific layer.
+
+### Cluster max click zoom
+
+By default a click on a cluster zooms to fit its pins, and only spiderfies at the map's max zoom.
+Pins at the same point (or a few metres apart) never separate, so this takes several clicks.
+
+Set `clusterOptions.maxClickZoom` to zoom only as far as the zoom level where the cluster splits
+into smaller clusters or pins. A cluster that only splits beyond `maxClickZoom`, including pins at
+the same point, spiderfies straight away without moving the map. Clicking a spiderfied cluster
+again closes it.
+
+```{r max-click-zoom, results='asis'}
+map(
+  center = c(181.62, -20.42),
+  zoom = 4,
+  clusterOptions = list(
+    maxClickZoom = 12
+  )
+) |>
+  add_symbol_layer(
+    id = "earthquakes",
+    source = quakes_data,
+    can_cluster = TRUE,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup"
+  ) |>
+  set_bounds(quakes_data)
+```
+
+Like the other cluster options, it can be set in `map()` for all layers, or when adding a layer to
+override it for that layer. When `maxClickZoom` is `NULL` (the default) the behaviour described in
+[Cluster zoom on click](#cluster-zoom-on-click) applies.
+
+### Stacked pins when clustering is off
+
+Pins at exactly the same point always form a cluster, so that they can be spread out. When a symbol
+layer has clustering off these groups are drawn as numbered cluster circles, which looks like
+clustering is on. Set `stacked_options` in `add_symbol_layer()` to draw a group as one pin
+(larger, with an asterisk by default) instead. Clicking it spreads the pins out. With clustering on
+the normal clusters are shown, and toggling clustering switches between the two.
+
+```{r stacked-pins, results='asis'}
+map(center = c(181.62, -20.42), zoom = 4) |>
+  add_symbol_layer(
+    id = "duplicated_pins",
+    source = duplicated_data,
+    can_cluster = FALSE,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup",
+    stacked_options = list(
+      icon = get_image_template_id(fill = "#E6550D"), # image ID, defaults to the layer's icon-image
+      size = 0.65, # icon-size, pins are usually 0.5
+      text = "*", # text beside the pin, NULL for none
+      layout = list(`text-size` = 20, `text-anchor` = "left", `text-offset` = c(0.7, -0.6)),
+      paint = list(`text-color` = "#000000", `text-halo-color` = "#FFFFFF", `text-halo-width` = 1.5)
+    )
+  ) |>
+  set_bounds(duplicated_data)
+```
+
+To use the same options for every layer, set `clusterOptions = list(stackedOptions = ...)` in
+`map()`.
