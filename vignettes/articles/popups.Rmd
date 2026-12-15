@@ -55,6 +55,27 @@ Pins are small, so on touch screens (notably iPads) a tap often misses the pin. 
 nearest pin opens, and stays open when the map starts to move as the tap ends. A tap with no pin
 nearby closes popups. By default (`NULL`) a tap has to hit the pin.
 
-```{r touch-tap, eval=FALSE}
-map(touchTapRadius = 20)
+```{r touch-tap, results='asis'}
+map(touchTapRadius = 20) |>
+  add_symbol_layer(
+    id = "touch-pins",
+    source = sf::st_as_sf(
+      data.frame(
+        lat = c(-41.3066, -41.2924),
+        long = c(174.8226, 174.7787),
+        popup = c("Hello!", "Hello again!")
+      ),
+      coords = c("long", "lat"),
+      crs = 4326
+    ),
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup"
+  ) |>
+  set_bounds(list(list(174.7, -41.35), list(174.9, -41.25)))
 ```

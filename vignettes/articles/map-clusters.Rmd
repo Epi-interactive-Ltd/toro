@@ -397,36 +397,68 @@ map(
 The layout options below can be set in `map()` for all layers, or on a layer to override them for
 that layer.
 
-```{r spiderfy-layout, eval=FALSE}
-spiderfyOptions = list(
-  # "auto": circle up to maxCircleCount pins, then spiral. "circle" or "spiral" force one.
-  layout = "auto",
-  maxCircleCount = 10,
-  # Spiral sizes in px: distance of the first pin from the centre, distance between turns and
-  # distance between neighbouring pins along the spiral. Keep these about the size of what is
-  # drawn (the pin plus its label) so that pins do not overlap.
-  spiral = list(startRadius = 45, ringGap = 44, spacing = 44),
-  # Order pins by a property, nearest the centre first. Missing values go last.
-  orderKey = "depth",
-  orderDirection = "asc",
-  # Text shown under each spread pin, taken from a property (format it in R first).
-  labelColumn = "depth_label",
-  labelOptions = list(
-    layout = list(`text-size` = 11, `text-offset` = c(0, 1.6), `text-anchor` = "top"),
-    paint = list(`text-color` = "#08306B", `text-halo-color` = "#FFFFFF", `text-halo-width` = 1.5)
-  ),
-  # When the spread pins have more than one distinct value of `column`, use these options
-  # instead (here: lay pins with different depths out by depth, with labels).
-  groupBy = list(
-    column = "depth",
-    options = list(
-      layout = "spiral",
+```{r spiderfy-layout, results='asis'}
+# Pins at the same point with different depths, and a label to show under each spread pin
+depth_data <- quakes_data |>
+  slice(1) |>
+  slice(rep(1, 12)) |>
+  mutate(
+    depth = seq(100, 650, length.out = 12),
+    depth_label = paste0(formatC(round(depth), big.mark = ",", format = "d"), " km"),
+    popup = depth_label
+  )
+
+map(
+  center = c(181.62, -20.42),
+  zoom = 6,
+  clusterOptions = list(
+    spiderfyOptions = list(
+      # "auto": circle up to maxCircleCount pins, then spiral. "circle" or "spiral" force one.
+      layout = "auto",
+      maxCircleCount = 10,
+      # Spiral sizes in px: distance of the first pin from the centre, distance between turns and
+      # distance between neighbouring pins along the spiral. Keep these about the size of what is
+      # drawn (the pin plus its label) so that pins do not overlap.
+      spiral = list(startRadius = 45, ringGap = 44, spacing = 44),
+      # Order pins by a property, nearest the centre first. Missing values go last.
       orderKey = "depth",
+      orderDirection = "asc",
+      # Text shown under each spread pin, taken from a property (format it in R first).
       labelColumn = "depth_label",
-      spiral = list(startRadius = 60, ringGap = 68, spacing = 68)
+      labelOptions = list(
+        layout = list(`text-size` = 11, `text-offset` = c(0, 1.6), `text-anchor` = "top"),
+        paint = list(
+          `text-color` = "#08306B",
+          `text-halo-color` = "#FFFFFF",
+          `text-halo-width` = 1.5
+        )
+      ),
+      # When the spread pins have more than one distinct value of `column`, use these options
+      # instead (here: lay pins with different depths out by depth, with bigger spacing for labels).
+      groupBy = list(
+        column = "depth",
+        options = list(
+          layout = "spiral",
+          orderKey = "depth",
+          labelColumn = "depth_label",
+          spiral = list(startRadius = 60, ringGap = 68, spacing = 68)
+        )
+      )
     )
   )
-)
+) |>
+  add_symbol_layer(
+    id = "depth_pins",
+    source = depth_data,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup"
+  )
 ```
 
 With a circle layout the circle grows past its minimum radius so that neighbouring pins are at
@@ -455,12 +487,26 @@ into smaller clusters or pins. A cluster that only splits beyond `maxClickZoom`,
 the same point, spiderfies straight away without moving the map. Clicking a spiderfied cluster
 again closes it.
 
-```{r max-click-zoom, eval=FALSE}
+```{r max-click-zoom, results='asis'}
 map(
   clusterOptions = list(
     maxClickZoom = 12
   )
-)
+) |>
+  add_symbol_layer(
+    id = "earthquakes",
+    source = quakes_data,
+    can_cluster = TRUE,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup"
+  ) |>
+  set_bounds(quakes_data)
 ```
 
 Like the other cluster options, it can be set in `map()` for all layers, or when adding a layer to
@@ -475,22 +521,29 @@ clustering is on. Set `stacked_options` in `add_symbol_layer()` to draw a group 
 (larger, with an asterisk by default) instead. Clicking it spreads the pins out. With clustering on
 the normal clusters are shown, and toggling clustering switches between the two.
 
-```{r stacked-pins, eval=FALSE}
-map(
-  imageSources = list(list(id = "stacked_pin", url = "path/to/stacked-pin.png"))
-) |>
+```{r stacked-pins, results='asis'}
+map() |>
   add_symbol_layer(
     id = "duplicated_pins",
     source = duplicated_data,
     can_cluster = FALSE,
+    layout = get_layout_options(
+      "symbol",
+      options = list(
+        icon_image = get_image_template_id(fill = "#3182BD"),
+        icon_size = 0.5
+      )
+    ),
+    popup_column = "popup",
     stacked_options = list(
-      icon = "stacked_pin", # image ID, defaults to the layer's icon-image
+      icon = get_image_template_id(fill = "#E6550D"), # image ID, defaults to the layer's icon-image
       size = 0.65, # icon-size, pins are usually 0.5
       text = "*", # text beside the pin, NULL for none
       layout = list(`text-size` = 20, `text-anchor` = "left", `text-offset` = c(0.7, -0.6)),
       paint = list(`text-color` = "#000000", `text-halo-color` = "#FFFFFF", `text-halo-width` = 1.5)
     )
-  )
+  ) |>
+  set_bounds(duplicated_data)
 ```
 
 To use the same options for every layer, set `clusterOptions = list(stackedOptions = ...)` in
