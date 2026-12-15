@@ -432,6 +432,7 @@ observe({
 | Shape Created | `<mapId>_shape_created` | Triggered when a new shape is drawn on the map. |
 | Shape Updated | `<mapId>_shape_updated` | Triggered when an existing shape is modified on the map. |
 | Shape Deleted | `<mapId>_shape_deleted` | Triggered when a shape is deleted from the map. |
+| Draw state | `<mapId>_draw_state` | With a draw control, a list with `mode` (e.g. `"draw_polygon"`) and `state` (`"started"`, `"finished"` or `"cancelled"`). The class `toro-drawing` is on the map container while drawing, and Escape cancels drawing anywhere on the page. |
 | Layer selected | `<mapId>_layer_selected` | Triggered when a layer is selected from a control panel. |
 | Animation control | `<mapId>_animation_control` | Triggered when an animation control is used. |
 | Animation speed changed | `<mapId>_animation_speed_changed` | Triggered when the animation speed is changed. |
