@@ -486,7 +486,13 @@ async function spiderfyCluster(el, layerId, sourceId, clusterId, clusterCoords, 
     type: 'FeatureCollection',
     features: spiderfiedFeatures,
   });
+  // Draw the spread pins over layers that were added after the map was created
+  el.mapInstance.moveLayer('spiderfy-lines');
+  el.mapInstance.moveLayer('spiderfy-pins');
   copyLayerStyle(el.mapInstance, layerId, 'spiderfy-pins'); // Make sure the style matches the original layer
+  // Never hide a spread pin where it touches another symbol (after the style copy, which would
+  // otherwise bring the original layer's setting back)
+  el.mapInstance.setLayoutProperty('spiderfy-pins', 'icon-allow-overlap', true);
   setSpiderfyLabels(el.mapInstance, layoutOptions);
 }
 /**
